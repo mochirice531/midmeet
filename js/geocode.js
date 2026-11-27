@@ -39,6 +39,12 @@ async function getJson(url) {
   return res.json();
 }
 
+/** 原始 Nominatim /search（走同一個全站節流），給 poi.js 當 Overpass 的備援 */
+export function nominatimSearchRaw(params) {
+  const p = new URLSearchParams({ format: 'jsonv2', 'accept-language': 'zh-TW', ...params });
+  return throttled(() => getJson(`${BASE}/search?${p}`));
+}
+
 /** 把 Nominatim 的 address 物件縮成「桃園市中壢區」這種短地址 */
 export function shortAddress(a = {}) {
   // 台灣的 OSM 資料：市/縣在 city/county，區/鄉鎮在 town 或 city_district，suburb 常是「里」

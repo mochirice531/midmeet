@@ -1,6 +1,9 @@
 // 聚點 MidMeet 主程式：狀態與畫面串接
 import * as M from './map.js';
 import { searchPlace, reversePlace } from './geocode.js';
+import { computeMidpoint, CATEGORIES } from './midpoint.js';
+import { fetchPois, TYPE_LABELS } from './poi.js';
+import { fetchTable } from './routing.js';
 
 // 參與者顏色（前 4 色依設計稿；light 用於深色底的時間橫條）
 export const COLORS = [
@@ -22,7 +25,12 @@ const state = {
   participants: [], // {id,label,lat,lng,address,color,source}
   adding: false,
   busy: false,
+  profile: 'driving', // driving | cycling | foot（V1 才開放切換）
+  mode: 'fair', // fair | efficient（V1 才開放切換）
+  categories: [...CATEGORIES],
+  result: null, // computeMidpoint 的結果 + chosen
 };
+let resultToken = 0; // 參與者變動後讓進行中的計算／路線作廢
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -35,6 +43,11 @@ const els = {
   searchInput: $('search-input'),
   btnSearch: $('btn-search'),
   searchResults: $('search-results'),
+  result: $('result'),
+  resultPlace: $('result-place'),
+  resultApprox: $('result-approx'),
+  rankList: $('rank-list'),
+  timeBars: $('time-bars'),
   status: $('status'),
   toast: $('toast'),
 };
@@ -116,10 +129,127 @@ function removeParticipant(id) {
 function participantsChanged({ keepResult = false } = {}) {
   if (!keepResult) invalidateResult();
   render();
+  if (keepResult && state.result) showResult({ refit: false }); // 改名時更新時間橫條上的名字
 }
 
-// 結果相關（步驟 4 之後補上）
-function invalidateResult() {}
+// ---------- 找中間點 ----------
+function invalidateResult() {
+  resultToken++;
+  if (state.busy) { state.busy = false; setStatus(''); }
+  if (!state.result) return;
+  state.result = null;
+  M.clearResult();
+  els.result.hidden = true;
+  setStatus('參與者已變更，請重新按「找中間點」。');
+}
+
+async function onFind() {
+  const participants = state.participants.slice();
+  if (participants.length < MIN_PARTICIPANTS || state.busy) return;
+  setAdding(false);
+  invalidateResult();
+  const token = resultToken;
+  state.busy = true;
+  render();
+  els.btnFind.textContent = '計算中…';
+  setStatus('準備中…');
+  try {
+    const result = await computeMidpoint(
+      participants,
+      { profile: state.profile, mode: state.mode, categories: state.categories },
+      { fetchPois, fetchTable, onProgress: (msg) => { if (token === resultToken) setStatus(msg); } },
+    );
+    if (token !== resultToken) return;
+    if (!result.top.length) throw new Error('找不到所有人都到得了的地點');
+    state.result = { ...result, chosen: 0, computedAt: new Date().toISOString() };
+    setStatus(result.warnings.join('；'));
+    showResult();
+  } catch (err) {
+    if (token === resultToken) setStatus(`找中間點失敗：${err.message}`, { error: true });
+  } finally {
+    if (token === resultToken) state.busy = false;
+    els.btnFind.textContent = '找中間點';
+    render();
+  }
+}
+
+function chooseCandidate(i) {
+  if (!state.result || i === state.result.chosen) return;
+  state.result.chosen = i;
+  showResult({ refit: false });
+}
+
+export function formatDuration(sec) {
+  const min = Math.max(1, Math.round(sec / 60));
+  return min < 60 ? `${min} 分` : `${Math.floor(min / 60)} 時 ${min % 60} 分`;
+}
+
+function formatDistance(m) {
+  if (m == null) return '';
+  return m < 1000 ? `${Math.round(m)} 公尺` : `${(m / 1000).toFixed(1)} 公里`;
+}
+
+function showResult({ refit = true } = {}) {
+  const r = state.result;
+  const c = r.top[r.chosen];
+  els.result.hidden = false;
+  els.resultApprox.hidden = !r.approx;
+
+  // 地點名稱與地址（地址非同步補上）
+  const typeLabel = TYPE_LABELS[c.type] ?? '';
+  els.resultPlace.textContent = `${c.name} · ${c.address || typeLabel}`;
+  if (!c.address) {
+    reversePlace(c.lat, c.lng).then((pl) => {
+      if (!pl?.area) return;
+      c.address = pl.area;
+      if (state.result === r && r.top[r.chosen] === c) els.resultPlace.textContent = `${c.name} · ${c.address}`;
+    }).catch(() => {});
+  }
+
+  // 前 3 名
+  els.rankList.replaceChildren(...r.top.map((cand, i) => {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('aria-pressed', String(i === r.chosen));
+    const strong = document.createElement('strong');
+    strong.textContent = `${i + 1} ${cand.name}`;
+    strong.title = cand.name;
+    const small = document.createElement('small');
+    small.textContent = r.mode === 'efficient' ? `合計 ${formatDuration(cand.sumS)}` : `最久 ${formatDuration(cand.maxS)}`;
+    btn.append(strong, small);
+    btn.addEventListener('click', () => chooseCandidate(i));
+    li.append(btn);
+    return li;
+  }));
+
+  // 每人時間橫條
+  const rows = [];
+  state.participants.forEach((p, i) => {
+    const t = c.times[i];
+    const name = document.createElement('span');
+    name.className = 'tb-name';
+    name.textContent = p.label;
+    name.title = p.label;
+    const track = document.createElement('span');
+    track.className = 'tb-track';
+    const fill = document.createElement('span');
+    fill.className = 'tb-fill';
+    fill.style.width = `${c.maxS > 0 ? Math.max(4, (t / c.maxS) * 100) : 100}%`;
+    fill.style.background = lightOf(p.color);
+    track.append(fill);
+    track.title = formatDistance(c.distances[i]);
+    const val = document.createElement('span');
+    val.className = 'tb-val' + (t === c.maxS ? ' max' : '');
+    val.textContent = formatDuration(t);
+    rows.push(name, track, val);
+  });
+  els.timeBars.replaceChildren(...rows);
+  els.timeBars.setAttribute('aria-label', `${c.name}：` + state.participants.map((p, i) => `${p.label} ${formatDuration(c.times[i])}`).join('、'));
+
+  M.showResult({ centroid: r.centroid, radiusM: r.radiusM, top: r.top, chosen: r.chosen, onChoose: chooseCandidate });
+  if (refit) M.fitPoints([...state.participants, ...r.top]);
+}
 
 // ---------- 新增模式 ----------
 function setAdding(on) {
@@ -270,6 +400,7 @@ M.onMapClick((pos) => {
 els.btnAdd.addEventListener('click', () => setAdding(!state.adding));
 els.btnAddCancel.addEventListener('click', () => setAdding(false));
 els.searchForm.addEventListener('submit', onSearch);
+els.btnFind.addEventListener('click', onFind);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.adding) setAdding(false); });
 $('btn-meetups').addEventListener('click', () => toast('「我的聚會」會在登入功能完成後開放'));
 $('btn-account').addEventListener('click', () => toast('Google 登入會在下一階段加入'));
