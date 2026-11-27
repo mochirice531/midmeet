@@ -1,4 +1,208 @@
-// 聚點 MidMeet 主程式
-import { initMap } from './map.js';
+// 聚點 MidMeet 主程式：狀態與畫面串接
+import * as M from './map.js';
 
-initMap(document.getElementById('map'));
+// 參與者顏色（前 4 色依設計稿；light 用於深色底的時間橫條）
+export const COLORS = [
+  { main: '#1D4ED8', light: '#60A5FA' },
+  { main: '#C2410C', light: '#FB923C' },
+  { main: '#7C3AED', light: '#A78BFA' },
+  { main: '#BE185D', light: '#F472B6' },
+  { main: '#A16207', light: '#FACC15' },
+  { main: '#15803D', light: '#4ADE80' },
+  { main: '#B91C1C', light: '#F87171' },
+  { main: '#0369A1', light: '#38BDF8' },
+  { main: '#475569', light: '#94A3B8' },
+  { main: '#A21CAF', light: '#E879F9' },
+];
+const MAX_PARTICIPANTS = 10;
+const MIN_PARTICIPANTS = 2;
+
+const state = {
+  participants: [], // {id,label,lat,lng,address,color,source}
+  adding: false,
+  busy: false,
+};
+
+const $ = (id) => document.getElementById(id);
+const els = {
+  list: $('participant-list'),
+  btnAdd: $('btn-add'),
+  btnFind: $('btn-find'),
+  addPanel: $('add-panel'),
+  btnAddCancel: $('btn-add-cancel'),
+  status: $('status'),
+  toast: $('toast'),
+};
+
+// ---------- 參與者 ----------
+let idSeq = 0;
+const newId = () => `p${Date.now().toString(36)}${(idSeq++).toString(36)}`;
+
+function nextColor() {
+  const used = new Set(state.participants.map((p) => p.color));
+  return (COLORS.find((c) => !used.has(c.main)) ?? COLORS[state.participants.length % COLORS.length]).main;
+}
+
+function nextLabel() {
+  const used = new Set(state.participants.map((p) => p.label));
+  for (let n = 1; ; n++) if (!used.has(`參與者 ${n}`)) return `參與者 ${n}`;
+}
+
+export const lightOf = (color) => COLORS.find((c) => c.main === color)?.light ?? color;
+
+function formatLatLng({ lat, lng }) {
+  return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+}
+
+function addParticipant({ lat, lng, address, label, source = 'map' }) {
+  if (state.participants.length >= MAX_PARTICIPANTS) {
+    toast(`最多 ${MAX_PARTICIPANTS} 位參與者`);
+    return null;
+  }
+  const p = {
+    id: newId(),
+    label: label || nextLabel(),
+    lat, lng,
+    address: address || formatLatLng({ lat, lng }),
+    color: nextColor(),
+    source,
+  };
+  state.participants.push(p);
+  M.upsertParticipant(p, { onDragEnd: (pos) => moveParticipant(p.id, pos) });
+  participantsChanged();
+  return p;
+}
+
+function moveParticipant(id, { lat, lng }) {
+  const p = state.participants.find((x) => x.id === id);
+  if (!p) return;
+  Object.assign(p, { lat, lng, address: formatLatLng({ lat, lng }), source: 'map' });
+  M.upsertParticipant(p);
+  participantsChanged();
+}
+
+function renameParticipant(id, label) {
+  const p = state.participants.find((x) => x.id === id);
+  if (!p) return;
+  p.label = label.trim().slice(0, 20) || p.label;
+  M.upsertParticipant(p);
+  participantsChanged({ keepResult: true });
+}
+
+function removeParticipant(id) {
+  state.participants = state.participants.filter((x) => x.id !== id);
+  M.removeParticipant(id);
+  participantsChanged();
+}
+
+function participantsChanged({ keepResult = false } = {}) {
+  if (!keepResult) invalidateResult();
+  render();
+}
+
+// 結果相關（步驟 4 之後補上）
+function invalidateResult() {}
+
+// ---------- 新增模式 ----------
+function setAdding(on) {
+  state.adding = on;
+  els.addPanel.hidden = !on;
+  els.btnAdd.classList.toggle('active', on);
+  els.btnAdd.setAttribute('aria-expanded', String(on));
+  M.setPicking(on);
+}
+
+// ---------- 畫面 ----------
+function initial(label) {
+  const chars = Array.from(label.trim());
+  return chars.length ? chars[chars.length - 1] : '?';
+}
+
+const PIN_SVG = '<svg width="26" height="32" viewBox="0 0 24 30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 29s10-11 10-18a10 10 0 0 0-20 0c0 7 10 18 10 18z"/></svg>';
+const X_SVG = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+function renderParticipant(p) {
+  const li = document.createElement('li');
+  li.className = 'participant';
+  li.dataset.id = p.id;
+
+  const avatar = document.createElement('span');
+  avatar.className = 'p-avatar';
+  avatar.style.color = p.color;
+  avatar.textContent = initial(p.label);
+
+  const text = document.createElement('span');
+  text.className = 'p-text';
+  const name = document.createElement('input');
+  name.className = 'p-name';
+  name.value = p.label;
+  name.maxLength = 20;
+  name.setAttribute('aria-label', '參與者名字');
+  name.addEventListener('input', () => { avatar.textContent = initial(name.value || p.label); });
+  name.addEventListener('change', () => renameParticipant(p.id, name.value));
+  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
+  const addr = document.createElement('span');
+  addr.className = 'p-addr';
+  addr.textContent = p.address;
+  addr.title = p.address;
+  text.append(name, addr);
+
+  const locate = document.createElement('button');
+  locate.type = 'button';
+  locate.className = 'icon-btn';
+  locate.style.color = p.color;
+  locate.setAttribute('aria-label', `在地圖上定位${p.label}`);
+  locate.innerHTML = PIN_SVG;
+  locate.addEventListener('click', () => M.focusPoint(p));
+
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'icon-btn remove';
+  remove.setAttribute('aria-label', `刪除${p.label}`);
+  remove.innerHTML = X_SVG;
+  remove.addEventListener('click', () => removeParticipant(p.id));
+
+  li.append(avatar, text, locate, remove);
+  return li;
+}
+
+function render() {
+  // 正在編輯名字時不要整個重畫，避免游標跳掉
+  const editing = document.activeElement?.classList.contains('p-name') ? document.activeElement.closest('li')?.dataset.id : null;
+  els.list.replaceChildren(...state.participants.map(renderParticipant));
+  if (editing) els.list.querySelector(`li[data-id="${editing}"] .p-name`)?.focus();
+
+  const n = state.participants.length;
+  els.btnAdd.disabled = n >= MAX_PARTICIPANTS && !state.adding;
+  els.btnFind.disabled = state.busy || n < MIN_PARTICIPANTS;
+  els.btnFind.title = n < MIN_PARTICIPANTS ? `至少需要 ${MIN_PARTICIPANTS} 位參與者` : '';
+}
+
+export function setStatus(msg, { error = false } = {}) {
+  els.status.hidden = !msg;
+  els.status.textContent = msg || '';
+  els.status.classList.toggle('error', error);
+}
+
+let toastTimer;
+export function toast(msg) {
+  els.toast.textContent = msg;
+  els.toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { els.toast.hidden = true; }, 3000);
+}
+
+// ---------- 啟動 ----------
+M.initMap($('map'));
+M.onMapClick((pos) => {
+  if (!state.adding) return;
+  addParticipant({ ...pos, source: 'map' });
+});
+
+els.btnAdd.addEventListener('click', () => setAdding(!state.adding));
+els.btnAddCancel.addEventListener('click', () => setAdding(false));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.adding) setAdding(false); });
+$('btn-meetups').addEventListener('click', () => toast('「我的聚會」會在登入功能完成後開放'));
+$('btn-account').addEventListener('click', () => toast('Google 登入會在下一階段加入'));
+
+render();
