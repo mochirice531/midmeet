@@ -1,5 +1,6 @@
 // 聚點 MidMeet 主程式：狀態與畫面串接
 import * as M from './map.js';
+import { searchPlace, reversePlace } from './geocode.js';
 
 // 參與者顏色（前 4 色依設計稿；light 用於深色底的時間橫條）
 export const COLORS = [
@@ -30,6 +31,10 @@ const els = {
   btnFind: $('btn-find'),
   addPanel: $('add-panel'),
   btnAddCancel: $('btn-add-cancel'),
+  searchForm: $('search-form'),
+  searchInput: $('search-input'),
+  btnSearch: $('btn-search'),
+  searchResults: $('search-results'),
   status: $('status'),
   toast: $('toast'),
 };
@@ -70,6 +75,7 @@ function addParticipant({ lat, lng, address, label, source = 'map' }) {
   state.participants.push(p);
   M.upsertParticipant(p, { onDragEnd: (pos) => moveParticipant(p.id, pos) });
   participantsChanged();
+  if (!address) fillAddress(p);
   return p;
 }
 
@@ -79,6 +85,18 @@ function moveParticipant(id, { lat, lng }) {
   Object.assign(p, { lat, lng, address: formatLatLng({ lat, lng }), source: 'map' });
   M.upsertParticipant(p);
   participantsChanged();
+  fillAddress(p);
+}
+
+/** 用反查地址取代座標文字；若查詢期間點又被移動就放棄 */
+async function fillAddress(p) {
+  const { lat, lng } = p;
+  try {
+    const place = await reversePlace(lat, lng);
+    if (!place || p.lat !== lat || p.lng !== lng || !state.participants.includes(p)) return;
+    p.address = place.name && place.area && !place.name.includes(place.area) ? `${place.name} · ${place.area}` : (place.name || place.area || p.address);
+    render();
+  } catch { /* 查不到就保留座標文字 */ }
 }
 
 function renameParticipant(id, label) {
@@ -110,6 +128,56 @@ function setAdding(on) {
   els.btnAdd.classList.toggle('active', on);
   els.btnAdd.setAttribute('aria-expanded', String(on));
   M.setPicking(on);
+  if (on) els.searchInput.focus();
+  else els.searchResults.replaceChildren();
+}
+
+// ---------- 地名搜尋（只在送出表單時查詢） ----------
+async function onSearch(e) {
+  e.preventDefault();
+  const q = els.searchInput.value.trim();
+  if (!q) return;
+  els.btnSearch.disabled = true;
+  els.btnSearch.textContent = '搜尋中…';
+  try {
+    const places = await searchPlace(q, { viewbox: M.viewbox() });
+    renderSearchResults(places);
+  } catch (err) {
+    renderSearchResults([], err.message);
+  } finally {
+    els.btnSearch.disabled = false;
+    els.btnSearch.textContent = '搜尋';
+  }
+}
+
+function renderSearchResults(places, error) {
+  if (!places.length) {
+    const li = document.createElement('li');
+    li.className = 'empty';
+    li.textContent = error || '找不到這個地點，換個關鍵字或直接點地圖試試。';
+    els.searchResults.replaceChildren(li);
+    return;
+  }
+  els.searchResults.replaceChildren(...places.map((pl) => {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    const strong = document.createElement('strong');
+    strong.textContent = pl.name;
+    const small = document.createElement('small');
+    small.textContent = pl.display;
+    btn.append(strong, small);
+    btn.addEventListener('click', () => {
+      const p = addParticipant({ lat: pl.lat, lng: pl.lng, address: pl.name, source: 'search' });
+      if (!p) return;
+      M.focusPoint(p, 14);
+      els.searchInput.value = '';
+      els.searchResults.replaceChildren();
+      els.searchInput.focus();
+    });
+    li.append(btn);
+    return li;
+  }));
 }
 
 // ---------- 畫面 ----------
@@ -201,6 +269,7 @@ M.onMapClick((pos) => {
 
 els.btnAdd.addEventListener('click', () => setAdding(!state.adding));
 els.btnAddCancel.addEventListener('click', () => setAdding(false));
+els.searchForm.addEventListener('submit', onSearch);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.adding) setAdding(false); });
 $('btn-meetups').addEventListener('click', () => toast('「我的聚會」會在登入功能完成後開放'));
 $('btn-account').addEventListener('click', () => toast('Google 登入會在下一階段加入'));

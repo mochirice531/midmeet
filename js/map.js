@@ -28,6 +28,12 @@ export function onMapClick(cb) {
   map.on('click', (e) => cb({ lat: e.latlng.lat, lng: e.latlng.lng }));
 }
 
+/** 目前地圖範圍 [西, 北, 東, 南]，給地名搜尋做優先排序 */
+export function viewbox() {
+  const b = map.getBounds();
+  return [b.getWest(), b.getNorth(), b.getEast(), b.getSouth()];
+}
+
 export function setPicking(on) {
   map.getContainer().classList.toggle('picking', on);
 }
