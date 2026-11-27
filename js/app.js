@@ -3,7 +3,7 @@ import * as M from './map.js';
 import { searchPlace, reversePlace } from './geocode.js';
 import { computeMidpoint, CATEGORIES } from './midpoint.js';
 import { fetchPois, TYPE_LABELS } from './poi.js';
-import { fetchTable } from './routing.js';
+import { fetchTable, fetchRoute } from './routing.js';
 
 // 參與者顏色（前 4 色依設計稿；light 用於深色底的時間橫條）
 export const COLORS = [
@@ -249,6 +249,38 @@ function showResult({ refit = true } = {}) {
 
   M.showResult({ centroid: r.centroid, radiusM: r.radiusM, top: r.top, chosen: r.chosen, onChoose: chooseCandidate });
   if (refit) M.fitPoints([...state.participants, ...r.top]);
+  loadRoutes(r);
+}
+
+// ---------- 路線：每位參與者各一條，用該人的顏色 ----------
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  const worker = async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i], i); } };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
+}
+
+async function loadRoutes(r) {
+  const idx = r.chosen;
+  const c = r.top[idx];
+  const participants = state.participants.slice();
+  r.routeCache ??= {};
+  r.routeCache[idx] ??= mapLimit(participants, 2, async (p) => {
+    const straight = { color: p.color, coords: [[p.lat, p.lng], [c.lat, c.lng]], approx: true };
+    if (r.approx) return straight; // 路線服務稍早就失敗，直接畫直線
+    try {
+      const route = await fetchRoute(p, c, r.profile);
+      return { color: p.color, coords: route.coords, approx: false };
+    } catch {
+      return straight;
+    }
+  });
+  M.clearRoutes();
+  const routes = await r.routeCache[idx];
+  if (state.result !== r || r.chosen !== idx) return; // 期間換了地點或結果已作廢
+  M.drawRoutes(routes);
+  if (routes.some((x) => x.approx) && !r.approx) setStatus('部分路線無法取得，以虛線直線表示。');
 }
 
 // ---------- 新增模式 ----------
