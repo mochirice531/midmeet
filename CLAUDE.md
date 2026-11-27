@@ -1,0 +1,71 @@
+# 聚點 MidMeet — 專案說明（給 Claude Code）
+
+## 專案是什麼
+課程「設計思考與行動APP程式設計應用」Project B。
+多人中間點搜尋 Web App：使用者在地圖上標出 2–10 位參與者的出發地，系統依道路交通時間找出對所有人最公平的碰面地點（車站／咖啡廳／餐廳），並推薦前 3 名。
+
+完整需求見 `docs/PRD.md`（系統規劃書）。畫面設計稿在 `docs/ui/*.dc.html`：這是設計工具的原始碼，無法直接在瀏覽器開啟，請讀其中的 HTML 結構與 inline style 當作版面、配色、字級的參考（`01-桌機主畫面` 為主畫面標準）。`docs/ui/` 若另有 PNG 截圖，以截圖為準。
+
+## 硬性限制（課程規定，不可更改）
+- 純前端靜態網頁，部署在 **GitHub Pages**。不要用任何需要建置伺服器的框架；可以用原生 ES Modules，不使用打包工具。
+- 登入：**Firebase Authentication**（Google 登入）。
+- 資料：**Cloud Firestore**，並寫安全規則（`firestore.rules`）。
+- AI：**Firebase AI Logic + Gemini Developer API**，從前端呼叫。
+- Firebase 必須維持在免費 **Spark 方案**：**不可使用 Cloud Functions**、不可用需要付費的服務。
+- 不用 Google Maps Platform（需付費）。
+
+## 技術選型
+| 用途 | 技術 |
+| --- | --- |
+| 地圖 | Leaflet 1.9 + OpenStreetMap 圖磚（必須顯示「© OpenStreetMap 貢獻者」） |
+| 地名轉座標 | Nominatim（全站每秒最多 1 次；禁止邊打字邊查，只在按「搜尋」時查；結果要快取） |
+| 候選碰面地點 | Overpass API（只在按「找中間點」時查一次；結果快取到 Firestore `poiCache`） |
+| 交通時間矩陣、路線 | OSRM 公開服務（FOSSGIS `routing.openstreetmap.de`）；失敗時退回直線距離並標示「概略」 |
+| AI | Firebase AI Logic（Gemini Flash 系列），回傳 JSON 用 `responseMimeType` + `responseSchema` |
+
+## 中間點演算法（`js/midpoint.js`，純函式，要有單元測試）
+1. 幾何中心 = 所有參與者經緯度的平均。
+2. Overpass 查中心半徑 r 內的地點，r 依序 1500 → 3000 → 6000 公尺，直到 ≥ 5 個；取最近 30 個（車站優先）。仍為 0 → 用參與者出發地當候選。
+3. OSRM `table`：座標 = 參與者 + 候選點，`sources` = 參與者索引，`destinations` = 候選點索引，`annotations=duration,distance`。座標格式是「經度,緯度」。總座標數 ≤ 40。
+4. 評分：每個候選點 j 算 `maxS = max_i t[i][j]`、`sumS = Σ_i t[i][j]`。
+   - 公平模式：依 maxS 由小到大，同分比 sumS。
+   - 效率模式：依 sumS 由小到大，同分比 maxS。
+   - 取前 3 名。
+5. 對選定地點，每位參與者各呼叫一次 OSRM `route`（`overview=full&geometries=geojson`），用該人的顏色畫線。
+
+**AI 不參與任何距離、時間計算。** AI 只做：(a) 把一句話解析成參與者清單（使用者勾選確認後才加入地圖）；(b) 根據系統算好的數字寫 3–5 句推薦說明（只能引用給它的數字，使用者可編輯／採用／放棄）。
+
+## Firestore 資料結構
+- `users/{uid}`：displayName, email, photoURL, createdAt
+- `users/{uid}/meetups/{id}`：name, profile(driving/cycling/foot), mode(fair/efficient), category[], participants[{id,label,lat,lng,address,color,source}], result{centroid,radiusM,top[{name,type,lat,lng,osmId,times[],distances[],maxS,sumS}],chosen,computedAt}, aiNote, createdAt, updatedAt
+- `poiCache/{key}`：pois[], fetchedAt（key = 中心取到小數第 3 位 + 半徑 + 類型）
+- 規則：users 底下只有本人可讀寫；participants 上限 10；poiCache 登入者可讀寫。
+
+## 建議檔案結構
+```
+index.html          # 主畫面（地圖 + 右側浮動卡片，見 docs/ui）
+css/style.css
+js/firebase-config.js   # 使用者自行貼上 Firebase 設定
+js/auth.js  js/db.js  js/map.js  js/geocode.js  js/poi.js
+js/routing.js  js/midpoint.js  js/ai.js  js/app.js
+firestore.rules
+tests/midpoint.test.html   # 瀏覽器開啟即可跑的測試，或用 node --test
+docs/
+```
+
+## 畫面（以 docs/ui 為準）
+- 字型 Noto Sans TC；主色深青綠 #0F766E；參與者顏色依序 #1D4ED8、#C2410C、#7C3AED、#BE185D；分享按鈕 #7A6650。
+- 頂部列：左「聚點」標誌；右「我的聚會」按鈕、頭像按鈕。
+- 地圖鋪滿；右上浮動卡片：參與者清單（頭像圓圈、名字、出發地、定位圖釘）、「＋新增地點」；分隔線下方是中間點名稱與地址、每人時間橫條、「分享」按鈕。
+- 每位參與者固定一種顏色；介面語言為繁體中文。
+
+## 開發里程碑
+1. **MVP（12/04 前）**：地圖標點、搜尋、找中間點、前 3 名與路線、Google 登入、Firestore 存取、部署 GitHub Pages。
+2. **V1（12/11 前）**：AI 一句話輸入、AI 推薦說明、公平/效率與交通方式切換、錯誤處理、測試紀錄。
+3. **V2（有空再做）**：分享唯讀連結、開啟 Google 地圖導航。
+
+## 工作方式
+- 一次只做一個里程碑的一小步，做完先讓我在瀏覽器測試再繼續。
+- 每完成一個功能就 git commit，訊息用中文簡述。
+- 需要我在 Firebase 主控台手動設定的事（開 Google 登入、建 Firestore、開 AI Logic、加授權網域）請列成步驟清單告訴我，不要假設已完成。
+- 不要把任何金鑰以外的機密寫進程式；Firebase 前端設定值可以公開，安全靠 `firestore.rules`。

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>聚點 MidMeet 主畫面</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#EEF2EC}
+a{color:#0F766E}a:hover{color:#115E59}
+</style>
+</helmet>
+<div style="min-height: 900px; font-family: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif; color: #0F172A; display: flex; flex-direction: column">
+
+<header style="height: 72px; padding: 0 28px; background: #FFFFFF; border-bottom: 1px solid #CBD5E1; display: flex; align-items: center; justify-content: space-between; gap: 16px; position: relative; z-index: 2">
+  <div style="display: flex; align-items: center; gap: 10px">
+    <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#0F766E"/><circle cx="16" cy="16" r="5" fill="#FFFFFF"/><circle cx="8" cy="10" r="2.5" fill="#99F6E4"/><circle cx="24" cy="10" r="2.5" fill="#99F6E4"/><circle cx="16" cy="25" r="2.5" fill="#99F6E4"/></svg>
+    <span style="font-size: 20px; font-weight: 700">聚點</span>
+    <span style="font-size: 14px; font-weight: 500; color: #475569">MidMeet</span>
+  </div>
+  <div style="display: flex; align-items: center; gap: 16px">
+    <a href="#" style="height: 44px; padding: 0 20px; border-radius: 12px; border: 1px solid #0F172A; color: #0F172A; font-size: 15px; font-weight: 500; text-decoration: none; display: flex; align-items: center">我的聚會</a>
+    <button type="button" aria-label="帳號選單" style="width: 48px; height: 48px; border-radius: 50%; border: 1px solid #0F172A; background: #FFFFFF; color: #0F172A; font-family: inherit; font-size: 16px; font-weight: 700; cursor: pointer">我</button>
+  </div>
+</header>
+
+<main style="flex: 1; min-height: 828px; position: relative; overflow: hidden; background: #EEF2EC">
+  <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%">
+    <ellipse cx="140" cy="700" rx="90" ry="60" fill="#BFDBFE"/>
+    <ellipse cx="420" cy="760" rx="110" ry="70" fill="#D9EAD3"/>
+    <ellipse cx="760" cy="200" rx="120" ry="80" fill="#D9EAD3"/>
+    <path d="M0 120 C 200 160, 320 100, 540 130 S 840 90, 1000 110" fill="none" stroke="#FFFFFF" stroke-width="14" vector-effect="non-scaling-stroke"/>
+    <path d="M0 520 C 200 500, 420 440, 620 430 S 900 400, 1000 380" fill="none" stroke="#FFFFFF" stroke-width="10" vector-effect="non-scaling-stroke"/>
+    <path d="M60 1000 L 240 760 L 420 480 L 560 260 L 700 0" fill="none" stroke="#A5B4FC" stroke-width="10" vector-effect="non-scaling-stroke"/>
+    <path d="M0 330 C 260 300, 500 330, 1000 280" fill="none" stroke="#A5B4FC" stroke-width="8" vector-effect="non-scaling-stroke"/>
+    <path d="M240 0 L 280 300 L 330 620 L 300 1000" fill="none" stroke="#FFFFFF" stroke-width="8" vector-effect="non-scaling-stroke"/>
+    <path d="M520 1000 L 500 700 L 470 400 L 500 0" fill="none" stroke="#FFFFFF" stroke-width="8" vector-effect="non-scaling-stroke"/>
+    <path d="M0 860 C 300 830, 600 900, 1000 840" fill="none" stroke="#FFFFFF" stroke-width="8" vector-effect="non-scaling-stroke"/>
+    <circle cx="360" cy="450" r="70" fill="#0F766E" fill-opacity="0.08" stroke="#0F766E" stroke-dasharray="6 6" stroke-width="2" vector-effect="non-scaling-stroke"/>
+    <path d="M300 560 C 320 520, 340 480, 360 450" fill="none" stroke="#1D4ED8" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+    <path d="M500 260 C 460 330, 410 400, 360 450" fill="none" stroke="#C2410C" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+    <path d="M560 110 C 520 200, 440 330, 360 450" fill="none" stroke="#7C3AED" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+    <path d="M90 880 C 160 760, 260 600, 360 450" fill="none" stroke="#BE185D" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+  </svg>
+
+  <span style="position: absolute; left: 6%; top: 10%; font-size: 26px; font-weight: 700; color: #334155">桃園區</span>
+  <span style="position: absolute; left: 20%; top: 60%; font-size: 22px; font-weight: 700; color: #334155">中壢區</span>
+  <span style="position: absolute; left: 44%; top: 4%; font-size: 22px; font-weight: 700; color: #334155">龜山區</span>
+
+  <span style="position: absolute; left: 30%; top: 56%; transform: translate(-50%, -50%); width: 16px; height: 16px; border-radius: 50%; background: #1D4ED8; border: 3px solid #FFFFFF; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.3)"></span>
+  <span style="position: absolute; left: 50%; top: 26%; transform: translate(-50%, -50%); width: 16px; height: 16px; border-radius: 50%; background: #C2410C; border: 3px solid #FFFFFF; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.3)"></span>
+  <span style="position: absolute; left: 56%; top: 11%; transform: translate(-50%, -50%); width: 16px; height: 16px; border-radius: 50%; background: #7C3AED; border: 3px solid #FFFFFF; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.3)"></span>
+  <span style="position: absolute; left: 9%; top: 88%; transform: translate(-50%, -50%); width: 16px; height: 16px; border-radius: 50%; background: #BE185D; border: 3px solid #FFFFFF; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.3)"></span>
+
+  <div style="position: absolute; left: 36%; top: 45%; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center">
+    <span style="padding: 8px 14px; border-radius: 12px; background: #0F766E; color: #FFFFFF; font-size: 15px; font-weight: 700; box-shadow: 0 6px 16px rgba(15, 118, 110, 0.3)">中間點 · 中壢車站</span>
+    <svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true"><path d="M0 0h20L10 14z" fill="#0F766E"/></svg>
+  </div>
+
+  <div style="position: absolute; left: 20px; bottom: 20px; display: flex; flex-direction: column; border-radius: 10px; overflow: hidden; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12)">
+    <button type="button" aria-label="放大地圖" style="width: 44px; height: 44px; border: none; border-bottom: 1px solid #E2E8F0; background: #FFFFFF; color: #0F172A; font-size: 22px; cursor: pointer">+</button>
+    <button type="button" aria-label="縮小地圖" style="width: 44px; height: 44px; border: none; background: #FFFFFF; color: #0F172A; font-size: 22px; cursor: pointer">−</button>
+  </div>
+  <p style="position: absolute; left: 76px; bottom: 20px; margin: 0; padding: 4px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.85); font-size: 12px; color: #334155">© OpenStreetMap 貢獻者</p>
+
+  <aside style="position: absolute; top: 20px; right: 28px; width: min(480px, calc(100% - 40px)); box-sizing: border-box; background: #FFFFFF; border: 1px solid #0F172A; border-radius: 24px; box-shadow: 0 10px 30px rgba(15, 23, 42, 0.15); display: flex; flex-direction: column; overflow: hidden">
+
+    <ul style="list-style: none; margin: 0; padding: 16px 20px 4px; display: flex; flex-direction: column">
+      <li style="min-height: 68px; display: flex; align-items: center; gap: 14px">
+        <span style="width: 44px; height: 44px; border-radius: 50%; border: 2px solid #1D4ED8; color: #1D4ED8; font-weight: 700; font-size: 16px; display: flex; align-items: center; justify-content: center; flex: none">明</span>
+        <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><strong style="font-size: 20px; font-weight: 500">小明</strong><span style="font-size: 13px; color: #475569">國立中央大學</span></span>
+        <button type="button" aria-label="在地圖上定位小明" style="width: 44px; height: 44px; border: none; background: transparent; color: #1D4ED8; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="26" height="32" viewBox="0 0 24 30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 29s10-11 10-18a10 10 0 0 0-20 0c0 7 10 18 10 18z"/></svg></button>
+      </li>
+      <li style="min-height: 68px; display: flex; align-items: center; gap: 14px">
+        <span style="width: 44px; height: 44px; border-radius: 50%; border: 2px solid #C2410C; color: #C2410C; font-weight: 700; font-size: 16px; display: flex; align-items: center; justify-content: center; flex: none">華</span>
+        <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><strong style="font-size: 20px; font-weight: 500">阿華</strong><span style="font-size: 13px; color: #475569">桃園車站</span></span>
+        <button type="button" aria-label="在地圖上定位阿華" style="width: 44px; height: 44px; border: none; background: transparent; color: #C2410C; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="26" height="32" viewBox="0 0 24 30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 29s10-11 10-18a10 10 0 0 0-20 0c0 7 10 18 10 18z"/></svg></button>
+      </li>
+      <li style="min-height: 68px; display: flex; align-items: center; gap: 14px">
+        <span style="width: 44px; height: 44px; border-radius: 50%; border: 2px solid #7C3AED; color: #7C3AED; font-weight: 700; font-size: 16px; display: flex; align-items: center; justify-content: center; flex: none">美</span>
+        <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><strong style="font-size: 20px; font-weight: 500">小美</strong><span style="font-size: 13px; color: #475569">林口長庚醫院</span></span>
+        <button type="button" aria-label="在地圖上定位小美" style="width: 44px; height: 44px; border: none; background: transparent; color: #7C3AED; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="26" height="32" viewBox="0 0 24 30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 29s10-11 10-18a10 10 0 0 0-20 0c0 7 10 18 10 18z"/></svg></button>
+      </li>
+      <li style="min-height: 68px; display: flex; align-items: center; gap: 14px">
+        <span style="width: 44px; height: 44px; border-radius: 50%; border: 2px solid #BE185D; color: #BE185D; font-weight: 700; font-size: 16px; display: flex; align-items: center; justify-content: center; flex: none">哲</span>
+        <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><strong style="font-size: 20px; font-weight: 500">阿哲</strong><span style="font-size: 13px; color: #475569">新竹車站</span></span>
+        <button type="button" aria-label="在地圖上定位阿哲" style="width: 44px; height: 44px; border: none; background: transparent; color: #BE185D; cursor: pointer; display: flex; align-items: center; justify-content: center"><svg width="26" height="32" viewBox="0 0 24 30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 29s10-11 10-18a10 10 0 0 0-20 0c0 7 10 18 10 18z"/></svg></button>
+      </li>
+      <li style="min-height: 64px; display: flex; align-items: center">
+        <button type="button" style="height: 48px; padding: 0 12px 0 4px; border: none; background: transparent; color: #0F172A; font-family: inherit; font-size: 16px; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 14px">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          新增地點
+        </button>
+      </li>
+    </ul>
+
+    <section style="border-top: 1px solid #0F172A; padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 16px">
+      <div style="display: flex; align-items: flex-start; gap: 14px">
+        <svg width="30" height="40" viewBox="0 0 24 30" fill="none" stroke="#0F766E" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 29s10-11 10-18a10 10 0 0 0-20 0c0 7 10 18 10 18z"/><circle cx="12" cy="11" r="3.5"/></svg>
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <h1 style="margin: 0; font-size: 28px; font-weight: 500">中間點</h1>
+          <p style="margin: 0; font-size: 15px; color: #334155">中壢車站 · 桃園市中壢區</p>
+        </div>
+      </div>
+      <div style="display: flex; align-items: flex-end; gap: 16px">
+        <div style="flex: 1; min-width: 0; padding: 14px 16px; border-radius: 6px; background: #0F172A; color: #FFFFFF; display: grid; grid-template-columns: 36px 1fr 46px; gap: 8px 10px; align-items: center; font-size: 13px">
+          <span>小明</span><span style="height: 6px; border-radius: 3px; background: #334155"><span style="display: block; width: 37%; height: 6px; border-radius: 3px; background: #60A5FA"></span></span><span style="text-align: right">12 分</span>
+          <span>阿華</span><span style="height: 6px; border-radius: 3px; background: #334155"><span style="display: block; width: 75%; height: 6px; border-radius: 3px; background: #FB923C"></span></span><span style="text-align: right">24 分</span>
+          <span>小美</span><span style="height: 6px; border-radius: 3px; background: #334155"><span style="display: block; width: 91%; height: 6px; border-radius: 3px; background: #A78BFA"></span></span><span style="text-align: right">29 分</span>
+          <span>阿哲</span><span style="height: 6px; border-radius: 3px; background: #334155"><span style="display: block; width: 100%; height: 6px; border-radius: 3px; background: #F472B6"></span></span><span style="text-align: right; font-weight: 700">32 分</span>
+        </div>
+        <button type="button" style="height: 52px; padding: 0 26px; border: none; border-radius: 12px; background: #7A6650; color: #FFFFFF; font-family: inherit; font-size: 16px; font-weight: 500; cursor: pointer; flex: none">分享</button>
+      </div>
+    </section>
+  </aside>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

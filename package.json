@@ -1,0 +1,10 @@
+{
+  "name": "midmeet",
+  "private": true,
+  "type": "module",
+  "description": "聚點 MidMeet：多人中間點搜尋（純前端靜態網頁）",
+  "scripts": {
+    "serve": "python -m http.server 5500",
+    "test": "node --test tests/"
+  }
+}

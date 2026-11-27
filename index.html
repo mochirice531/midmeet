@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>聚點 MidMeet</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%230F766E'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="css/style.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#0F766E"/><circle cx="16" cy="16" r="5" fill="#FFFFFF"/><circle cx="8" cy="10" r="2.5" fill="#99F6E4"/><circle cx="24" cy="10" r="2.5" fill="#99F6E4"/><circle cx="16" cy="25" r="2.5" fill="#99F6E4"/></svg>
+      <span class="brand-name">聚點</span>
+      <span class="brand-sub">MidMeet</span>
+    </div>
+    <div class="topbar-actions">
+      <button type="button" id="btn-meetups" class="btn-outline">我的聚會</button>
+      <button type="button" id="btn-account" class="avatar-btn" aria-label="帳號選單">我</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div id="map" class="map" aria-label="地圖"></div>
+
+    <aside class="panel" aria-label="聚會規劃">
+      <div class="panel-scroll">
+        <ul id="participant-list" class="participant-list"></ul>
+
+        <div class="panel-actions">
+          <button type="button" id="btn-add" class="btn-add">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            新增地點
+          </button>
+          <button type="button" id="btn-find" class="btn-primary" disabled>找中間點</button>
+        </div>
+
+        <div id="add-panel" class="add-panel" hidden>
+          <form id="search-form" class="search-form">
+            <input id="search-input" type="search" placeholder="輸入地名或地址，例如：桃園車站" autocomplete="off" aria-label="搜尋地點">
+            <button type="submit" id="btn-search" class="btn-primary btn-small">搜尋</button>
+          </form>
+          <p class="hint">也可以直接在地圖上點一下選擇位置。</p>
+          <ul id="search-results" class="search-results"></ul>
+          <button type="button" id="btn-add-cancel" class="link-btn">完成</button>
+        </div>
+
+        <p id="status" class="status" role="status" aria-live="polite" hidden></p>
+
+        <section id="result" class="result" hidden>
+          <div class="result-head">
+            <svg width="30" height="40" viewBox="0 0 24 30" fill="none" stroke="#0F766E" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 29s10-11 10-18a10 10 0 0 0-20 0c0 7 10 18 10 18z"/><circle cx="12" cy="11" r="3.5"/></svg>
+            <div class="result-title">
+              <h1>中間點 <span id="result-approx" class="badge-approx" hidden title="交通時間服務暫時無法使用，改以直線距離估算">概略</span></h1>
+              <p id="result-place"></p>
+            </div>
+          </div>
+          <ol id="rank-list" class="rank-list" aria-label="推薦地點前 3 名"></ol>
+          <div class="result-body">
+            <div id="time-bars" class="time-bars"></div>
+            <button type="button" id="btn-share" class="btn-share" disabled title="即將推出">分享</button>
+          </div>
+        </section>
+      </div>
+    </aside>
+
+    <div id="toast" class="toast" role="alert" hidden></div>
+  </main>
+
+</div>
+</body>
+</html>
