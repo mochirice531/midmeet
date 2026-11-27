@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>midpoint.js 單元測試</title>
+<style>
+  body { font-family: 'Noto Sans TC', 'Microsoft JhengHei', sans-serif; margin: 24px; color: #0F172A; background: #fff; }
+  h1 { font-size: 22px; }
+  #summary { font-weight: 700; padding: 10px 14px; border-radius: 10px; }
+  #summary.pass { background: #E6F4F1; color: #0F766E; }
+  #summary.fail { background: #FEF2F2; color: #B91C1C; }
+  ul { list-style: none; padding: 0; }
+  li { padding: 6px 0; border-bottom: 1px solid #E2E8F0; font-size: 14px; }
+  li.pass::before { content: '✔ '; color: #0F766E; }
+  li.fail::before { content: '✘ '; color: #B91C1C; }
+  li pre { margin: 4px 0 0 20px; color: #B91C1C; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>midpoint.js 單元測試</h1>
+<p id="summary">執行中…</p>
+<ul id="list"></ul>
+<script type="module">
+  import { cases } from './midpoint.cases.js';
+  const list = document.getElementById('list');
+  let passed = 0;
+  for (const [name, fn] of cases) {
+    const li = document.createElement('li');
+    li.textContent = name;
+    try {
+      await fn();
+      li.className = 'pass';
+      passed++;
+    } catch (err) {
+      li.className = 'fail';
+      const pre = document.createElement('pre');
+      pre.textContent = err.message;
+      li.append(pre);
+    }
+    list.append(li);
+  }
+  const s = document.getElementById('summary');
+  s.textContent = `${passed} / ${cases.length} 通過`;
+  s.className = passed === cases.length ? 'pass' : 'fail';
+</script>
+</body>
+</html>
