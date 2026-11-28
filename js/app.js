@@ -36,6 +36,8 @@ const state = {
   user: null, // Firebase 使用者；本機試用模式為 null
   meetupId: null, // 目前開啟的聚會（尚未儲存為 null）
   dirty: false, // 是否有未儲存的變更
+  focusId: null, // 地圖上加粗顯示路線的參與者
+  editOpen: false, // 結果畫面中是否展開「修改條件」
 };
 let resultToken = 0; // 參與者變動後讓進行中的計算／路線作廢
 
@@ -56,6 +58,11 @@ const els = {
   rankList: $('rank-list'),
   timeBars: $('time-bars'),
   calc: $('calc'),
+  panel: document.querySelector('.panel'),
+  summary: $('summary'),
+  summaryText: $('summary-text'),
+  summaryDots: $('summary-dots'),
+  setup: $('setup'),
   calcMsg: $('calc-msg'),
   resultNote: $('result-note'),
   status: $('status'),
@@ -71,6 +78,18 @@ const els = {
 // ---------- 參與者 ----------
 let idSeq = 0;
 const newId = () => `p${Date.now().toString(36)}${(idSeq++).toString(36)}`;
+
+function markerHandlers(id) {
+  return { onDragEnd: (pos) => moveParticipant(id, pos), onClick: () => setFocus(id) };
+}
+
+/** 選中一位參與者：地圖上他的路線加粗、其他人變淡；再按一次取消 */
+function setFocus(id) {
+  state.focusId = state.focusId === id ? null : id;
+  M.focusRoute(state.focusId);
+  for (const li of els.list.children) li.classList.toggle('focused', li.dataset.id === state.focusId);
+  for (const row of els.timeBars.children) row.classList.toggle('focused', row.dataset.pid === state.focusId);
+}
 
 function nextColor() {
   const used = new Set(state.participants.map((p) => p.color));
@@ -102,7 +121,7 @@ function addParticipant({ lat, lng, address, label, source = 'map' }) {
     source,
   };
   state.participants.push(p);
-  M.upsertParticipant(p, { onDragEnd: (pos) => moveParticipant(p.id, pos) });
+  M.upsertParticipant(p, markerHandlers(p.id));
   participantsChanged();
   if (!address) fillAddress(p);
   return p;
@@ -112,7 +131,7 @@ function moveParticipant(id, { lat, lng }) {
   const p = state.participants.find((x) => x.id === id);
   if (!p) return;
   Object.assign(p, { lat, lng, address: formatLatLng({ lat, lng }), source: 'map' });
-  M.upsertParticipant(p);
+  M.upsertParticipant(p, markerHandlers(p.id));
   participantsChanged();
   fillAddress(p);
 }
@@ -133,11 +152,12 @@ function renameParticipant(id, label) {
   const p = state.participants.find((x) => x.id === id);
   if (!p) return;
   p.label = label.trim().slice(0, 20) || p.label;
-  M.upsertParticipant(p);
+  M.upsertParticipant(p, markerHandlers(p.id));
   participantsChanged({ keepResult: true });
 }
 
 function removeParticipant(id) {
+  if (state.focusId === id) { state.focusId = null; M.focusRoute(null); }
   state.participants = state.participants.filter((x) => x.id !== id);
   M.removeParticipant(id);
   participantsChanged();
@@ -158,7 +178,9 @@ function invalidateResult() {
   state.result = null;
   M.clearResult();
   els.result.hidden = true;
+  state.editOpen = false;
   setStatus('參與者已變更，請重新按「找中間點」。');
+  renderView();
 }
 
 async function onFind() {
@@ -204,6 +226,7 @@ function setBusy(on) {
   } else {
     M.clearPending();
   }
+  renderView();
 }
 
 function setPlace(name, detail) {
@@ -235,24 +258,17 @@ function showResult({ refit = true } = {}) {
   const r = state.result;
   const c = r.top[r.chosen];
   els.result.hidden = false;
+  renderView();
   els.resultApprox.hidden = !r.approx;
   els.resultNote.hidden = r.profile !== 'rail';
   els.resultNote.textContent = r.profile === 'rail'
     ? '軌道時間為簡化估算：步行＋平均候車＋站間行駛＋轉乘，未依實際班次，也不含公車接駁。滑過名字可看路線。資料來源：交通部 TDX 運輸資料流通服務。'
     : '';
 
-  // 地點名稱與地址（地址非同步補上）
-  const typeLabel = TYPE_LABELS[c.type] ?? '';
-  setPlace(c.name, c.address || typeLabel);
-  if (!c.address) {
-    reversePlace(c.lat, c.lng).then((pl) => {
-      if (!pl?.area) return;
-      c.address = pl.area;
-      if (state.result === r && r.top[r.chosen] === c) setPlace(c.name, c.address);
-    }).catch(() => {});
-  }
+  // 地點名稱與地址（地址由下方前 3 名的反查補上）
+  setPlace(c.name, c.address || (TYPE_LABELS[c.type] ?? ''));
 
-  // 前 3 名
+  // 前 3 名：名次、店名、行政區、時間徽章
   els.rankList.replaceChildren(...r.top.map((cand, i) => {
     const li = document.createElement('li');
     const btn = document.createElement('button');
@@ -261,21 +277,42 @@ function showResult({ refit = true } = {}) {
     const rk = document.createElement('b');
     rk.className = 'rk';
     rk.textContent = String(i + 1);
+    const text = document.createElement('span');
+    text.className = 'rk-text';
     const strong = document.createElement('strong');
     strong.textContent = cand.name;
     strong.title = cand.name;
-    const small = document.createElement('small');
-    small.textContent = r.mode === 'efficient' ? `合計 ${formatDuration(cand.sumS)}` : `最久 ${formatDuration(cand.maxS)}`;
-    btn.append(rk, strong, small);
+    const area = document.createElement('span');
+    area.className = 'rk-area';
+    const typeLabel = TYPE_LABELS[cand.type] ?? '';
+    area.textContent = cand.address ? `${typeLabel} ${cand.address}`.trim() : typeLabel;
+    text.append(strong, area);
+    const badge = document.createElement('small');
+    badge.className = 'rk-badge';
+    badge.textContent = r.mode === 'efficient' ? `合計 ${formatDuration(cand.sumS)}` : `最久 ${formatDuration(cand.maxS)}`;
+    btn.append(rk, text, badge);
     btn.addEventListener('click', () => chooseCandidate(i));
     li.append(btn);
+    if (!cand.address) {
+      reversePlace(cand.lat, cand.lng).then((pl) => {
+        if (!pl?.area) return;
+        cand.address = pl.area;
+        area.textContent = `${typeLabel} ${pl.area}`.trim();
+        if (state.result === r && r.top[r.chosen] === cand) setPlace(cand.name, cand.address);
+      }).catch(() => {});
+    }
     return li;
   }));
 
-  // 每人時間橫條
-  const rows = [];
-  state.participants.forEach((p, i) => {
+  // 每人時間：白底淺灰軌道，長度依實際分鐘數比例
+  els.timeBars.replaceChildren(...state.participants.map((p, i) => {
     const t = c.times[i];
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'tb-row' + (state.focusId === p.id ? ' focused' : '');
+    row.dataset.pid = p.id;
+    row.style.setProperty('--pc', p.color);
+    row.setAttribute('aria-label', `${p.label} ${formatDuration(t)}，在地圖上突顯路線`);
     const name = document.createElement('span');
     name.className = 'tb-name';
     name.textContent = p.label;
@@ -285,15 +322,15 @@ function showResult({ refit = true } = {}) {
     const fill = document.createElement('span');
     fill.className = 'tb-fill';
     fill.style.width = `${c.maxS > 0 ? Math.max(4, (t / c.maxS) * 100) : 100}%`;
-    fill.style.background = lightOf(p.color);
     track.append(fill);
     track.title = formatDistance(c.distances[i]);
     const val = document.createElement('span');
     val.className = 'tb-val' + (t === c.maxS ? ' max' : '');
     val.textContent = formatDuration(t);
-    rows.push(name, track, val);
-  });
-  els.timeBars.replaceChildren(...rows);
+    row.append(name, track, val);
+    row.addEventListener('click', () => setFocus(p.id));
+    return row;
+  }));
   els.timeBars.setAttribute('aria-label', `${c.name}：` + state.participants.map((p, i) => `${p.label} ${formatDuration(c.times[i])}`).join('、'));
 
   M.showResult({ centroid: r.centroid, radiusM: r.radiusM, top: r.top, chosen: r.chosen, onChoose: chooseCandidate });
@@ -316,19 +353,19 @@ async function loadRoutes(r) {
   const participants = state.participants.slice();
   r.routeCache ??= {};
   r.routeCache[idx] ??= mapLimit(participants, 2, async (p) => {
-    const straight = { color: p.color, coords: [[p.lat, p.lng], [c.lat, c.lng]], approx: true };
+    const straight = { pid: p.id, color: p.color, coords: [[p.lat, p.lng], [c.lat, c.lng]], approx: true };
     if (r.profile === 'rail' && !r.approx) {
       // 軌道：步行段畫虛線、乘車段畫實線（站與站之間以直線連接）
       const route = railRoute(await getRailGraph(), p, c);
       return {
-        segments: route.legs.map((l) => ({ color: p.color, coords: l.coords, approx: l.kind === 'walk' })),
+        segments: route.legs.map((l) => ({ pid: p.id, color: p.color, coords: l.coords, approx: l.kind === 'walk' })),
         desc: describeRoute(route),
       };
     }
     if (r.approx) return { segments: [straight] }; // 路線服務稍早就失敗，直接畫直線
     try {
       const route = await fetchRoute(p, c, r.profile);
-      return { segments: [{ color: p.color, coords: route.coords, approx: false }] };
+      return { segments: [{ pid: p.id, color: p.color, coords: route.coords, approx: false }] };
     } catch {
       return { segments: [straight], failed: true };
     }
@@ -339,7 +376,7 @@ async function loadRoutes(r) {
   M.drawRoutes(routes.flatMap((x) => x.segments));
   // 軌道路線摘要放在時間橫條的名字提示上
   routes.forEach((x, i) => {
-    const nameEl = els.timeBars.children[i * 3];
+    const nameEl = els.timeBars.children[i]?.querySelector('.tb-name');
     if (nameEl && x.desc) nameEl.title = `${state.participants[i]?.label ?? ''}：${x.desc}`;
   });
   if (routes.some((x) => x.failed)) setStatus('部分路線無法取得，以虛線直線表示。');
@@ -422,7 +459,10 @@ function clearPlan() {
   state.result = null;
   M.clearResult();
   els.result.hidden = true;
+  state.focusId = null;
+  state.editOpen = false;
   setStatus('');
+  renderView();
 }
 
 /** 開啟已儲存的聚會；m 為 null 表示開新的空白聚會 */
@@ -434,7 +474,7 @@ function applyMeetup(m) {
   state.mode = m?.mode ?? 'fair';
   state.categories = m?.category?.length ? [...m.category] : [...CATEGORIES];
   state.participants = (m?.participants ?? []).map((p) => ({ ...p }));
-  for (const p of state.participants) M.upsertParticipant(p, { onDragEnd: (pos) => moveParticipant(p.id, pos) });
+  for (const p of state.participants) M.upsertParticipant(p, markerHandlers(p.id));
 
   const r = m?.result;
   if (r?.top?.length) {
@@ -616,6 +656,8 @@ function renderParticipant(p) {
   const li = document.createElement('li');
   li.className = 'participant';
   li.dataset.id = p.id;
+  li.style.setProperty('--pc', p.color);
+  if (state.focusId === p.id) li.classList.add('focused');
 
   const avatar = document.createElement('span');
   avatar.className = 'p-avatar';
@@ -644,7 +686,7 @@ function renderParticipant(p) {
   locate.style.color = p.color;
   locate.setAttribute('aria-label', `在地圖上定位${p.label}`);
   locate.innerHTML = PIN_SVG;
-  locate.addEventListener('click', () => M.focusPoint(p));
+  locate.addEventListener('click', () => { M.focusPoint(p); if (state.focusId !== p.id) setFocus(p.id); });
 
   const remove = document.createElement('button');
   remove.type = 'button';
@@ -657,6 +699,30 @@ function renderParticipant(p) {
   return li;
 }
 
+// ---------- 兩階段面板：設定條件 → 查看結果 ----------
+const PROFILE_LABELS = { driving: '開車', cycling: '自行車', foot: '步行', rail: '軌道' };
+const MODE_LABELS = { fair: '公平優先', efficient: '效率優先' };
+
+function renderView() {
+  const view = state.result || state.busy ? 'result' : 'setup';
+  els.panel.dataset.view = view;
+  const collapsed = view === 'result' && !state.editOpen;
+  els.setup.hidden = collapsed;
+  els.summary.hidden = view !== 'result';
+  els.summary.setAttribute('aria-expanded', String(!collapsed));
+  els.summaryText.textContent = `${state.participants.length} 位參與者・${PROFILE_LABELS[state.profile]}・${MODE_LABELS[state.mode]}`;
+  els.summaryDots.replaceChildren(...state.participants.slice(0, 5).map((p) => {
+    const i = document.createElement('i');
+    i.style.background = p.color;
+    return i;
+  }));
+}
+
+els.summary.addEventListener('click', () => {
+  state.editOpen = !state.editOpen;
+  renderView();
+});
+
 function render() {
   // 正在編輯名字時不要整個重畫，避免游標跳掉
   const editing = document.activeElement?.classList.contains('p-name') ? document.activeElement.closest('li')?.dataset.id : null;
@@ -668,6 +734,7 @@ function render() {
   els.btnFind.disabled = state.busy || n < MIN_PARTICIPANTS;
   els.btnFind.title = n < MIN_PARTICIPANTS ? `至少需要 ${MIN_PARTICIPANTS} 位參與者` : '';
   renderOptions();
+  renderView();
 }
 
 // ---------- 交通方式／排序／地點類型 ----------
@@ -756,7 +823,7 @@ M.onMapClick((pos) => {
 els.btnAdd.addEventListener('click', () => setAdding(!state.adding));
 els.btnAddCancel.addEventListener('click', () => setAdding(false));
 els.searchForm.addEventListener('submit', onSearch);
-els.btnFind.addEventListener('click', onFind);
+els.btnFind.addEventListener('click', () => { state.editOpen = false; onFind(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.adding) setAdding(false); });
 $('btn-meetups').addEventListener('click', openMeetups);
 $('btn-meetups-close').addEventListener('click', () => els.dlg.close());

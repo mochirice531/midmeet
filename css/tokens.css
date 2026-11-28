@@ -7,37 +7,32 @@
   --container: 1440px; --gutter: 64px; --gap-columns: 32px; --section-gap-s: 120px; --section-gap: 144px; --section-gap-l: 176px;
   --z-base: 1; --z-raised: 10; --z-dropdown: 100; --z-sticky: 200; --z-sticky-nav: 300; --z-modal: 400; --z-toast: 500; --z-tooltip: 600;
 
-  /* 品牌色（CLAUDE.md）：主色深青綠、分享按鈕、參與者顏色由程式指定 */
-  --color-accent: #0F766E;
-  --color-accent-strong: #115E59;
-  --color-accent-soft: oklch(95.4% 0.026 182);
-  --color-accent-wash: oklch(97.6% 0.013 182);
-  --color-accent-ink: oklch(99.4% 0.004 182);
-  --color-share: #7A6650;
+  /* 品牌色：珊瑚紅色系（#EA7B7B／#D25353／#9E3B3B／#FFEAD3）；參與者顏色由程式指定 */
+  --color-accent: #D25353;
+  --color-accent-strong: #9E3B3B;
+  --color-accent-light: #EA7B7B;
+  --color-accent-soft: #FFEAD3;
+  --color-accent-wash: oklch(97.6% 0.018 70);
+  --color-accent-line: oklch(86% 0.06 30);
+  --color-accent-ink: oklch(99.5% 0.004 70);
+  --color-share: #9E3B3B;
+  --color-share-strong: oklch(38% 0.1 25);
   --color-p1: #1D4ED8; --color-p2: #C2410C; --color-p3: #7C3AED; --color-p4: #BE185D;
-  --color-share-strong: oklch(43% 0.035 65);
-  --color-focus: oklch(55% 0.11 186);
+  --color-focus: #D25353;
 
-  /* 中性色：帶一點青綠的灰，不用預設的石板灰 */
-  /* 站牌風格：暖白紙面、深青黑墨色 */
-  --color-paper: oklch(94.6% 0.014 85);
-  --color-paper-2: oklch(97% 0.01 85);
-  --color-paper-3: oklch(92.4% 0.014 85);
-  --color-surface: oklch(98.9% 0.006 85);
-  --color-ink: oklch(22% 0.03 195);
-  --color-ink-2: oklch(36% 0.025 195);
-  --color-muted: oklch(47% 0.02 195);
-  --color-faint: oklch(64% 0.015 195);
-  --color-rule: oklch(84% 0.014 85);
-  --color-rule-soft: oklch(90.5% 0.012 85);
-  --color-sign: oklch(24% 0.035 192);
-  --color-sign-2: oklch(31% 0.04 190);
-  --color-board: oklch(19% 0.025 200);
-  --color-board-line: oklch(30% 0.02 200);
-  --color-route: oklch(78% 0.012 85);
-  --color-on-ink: oklch(97.5% 0.005 180);
-  --color-on-ink-muted: oklch(78% 0.012 190);
-  --color-track-on-ink: oklch(36% 0.02 200);
+  /* 中性色：帶暖意的灰 */
+  --color-paper: oklch(96.4% 0.008 70);
+  --color-paper-2: oklch(97.8% 0.005 70);
+  --color-paper-3: oklch(94.6% 0.007 60);
+  --color-surface: oklch(99.8% 0.002 70);
+  --color-ink: oklch(25% 0.012 40);
+  --color-ink-2: oklch(38% 0.012 40);
+  --color-muted: oklch(50% 0.012 40);
+  --color-faint: oklch(68% 0.01 40);
+  --color-rule: oklch(89% 0.008 50);
+  --color-rule-soft: oklch(93.5% 0.006 50);
+  --color-track: oklch(94% 0.006 50);
+  --color-on-ink: oklch(98% 0.004 70);
 
   --color-error: oklch(50% 0.17 27);
   --color-error-wash: oklch(96.5% 0.018 25);
@@ -45,23 +40,23 @@
   --color-warn-ink: oklch(44% 0.1 60);
   --color-success: oklch(50% 0.12 150);
 
-  --color-shadow: oklch(22% 0.03 200);
-  --color-scrim: oklch(22% 0.03 200 / 0.38);
-  --color-glass: oklch(99.6% 0.002 170 / 0.88);
+  --color-scrim: oklch(25% 0.012 40 / 0.36);
+  --color-glass: oklch(99.8% 0.002 70 / 0.88);
 
-  --shadow-float: 0 0 0 1px oklch(22% 0.03 195 / 0.12), 0 2px 0 oklch(22% 0.03 195 / 0.06), 0 22px 48px -18px oklch(22% 0.03 195 / 0.42);
-  --shadow-pop: 0 1px 2px oklch(22% 0.03 200 / 0.08), 0 12px 28px -8px oklch(22% 0.03 200 / 0.24);
-  --shadow-raise: 0 1px 2px oklch(22% 0.03 200 / 0.1), 0 2px 6px -2px oklch(22% 0.03 200 / 0.12);
-  --shadow-pin: 0 2px 6px oklch(22% 0.03 200 / 0.32);
-  --shadow-accent: 0 8px 20px -6px oklch(51% 0.086 186 / 0.45);
+  /* 多層柔和陰影 */
+  --shadow-float: 0 1px 2px oklch(25% 0.012 40 / 0.04), 0 8px 30px oklch(25% 0.012 40 / 0.08), 0 24px 60px -20px oklch(25% 0.012 40 / 0.12);
+  --shadow-pop: 0 1px 2px oklch(25% 0.012 40 / 0.05), 0 8px 24px oklch(25% 0.012 40 / 0.1);
+  --shadow-raise: 0 1px 2px oklch(25% 0.012 40 / 0.08), 0 2px 8px oklch(25% 0.012 40 / 0.06);
+  --shadow-pin: 0 2px 6px oklch(25% 0.012 40 / 0.3);
+  --shadow-accent: 0 6px 18px -6px oklch(58% 0.15 25 / 0.55);
 
   --font-display: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", ui-sans-serif, system-ui, sans-serif;
   --font-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", ui-sans-serif, system-ui, sans-serif;
   --font-outlier: var(--font-body);
-  --display-weight: 900;
+  --display-weight: 700;
   --rule-strong: 2px;
 
-  --radius-panel: 14px; --radius-card: 8px; --radius-control: 6px; --radius-inner: 4px; --radius-badge: 10px; --radius-pill: 999px;
+  --radius-panel: 16px; --radius-card: 12px; --radius-control: 10px; --radius-inner: 8px; --radius-badge: 999px; --radius-pill: 999px;
   --rule-hair: 1px; --shadow-card: none;
   --tracking-display: 0;
 }

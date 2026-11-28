@@ -9,6 +9,9 @@ const participantMarkers = new Map(); // id -> L.Marker
 let resultLayer = null;
 let routeLayer = null;
 let pendingLayer = null;
+const routeLines = new Map(); // pid -> [光暈, 白邊, 色線]
+let routeFocus = null;
+const ACCENT = '#D25353';
 
 export function initMap(el) {
   map = L.map(el, { zoomControl: false, attributionControl: false }).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
@@ -44,20 +47,29 @@ export function setPicking(on) {
   map.getContainer().classList.toggle('picking', on);
 }
 
-function dotIcon(color) {
+/** 名字的最後一個字當縮寫（「參與者 1」→「1」、「小明」→「明」） */
+function initialOf(label) {
+  const chars = Array.from(String(label ?? '').trim());
+  return chars.length ? chars[chars.length - 1] : '?';
+}
+
+/** 水滴型大頭針，中間是名字縮寫 */
+function pinIcon(color, label) {
   return L.divIcon({
-    className: '',
-    html: `<span class="pin-dot" style="background:${color}"></span>`,
-    iconSize: [22, 22],
-    iconAnchor: [11, 11],
+    className: 'pin-wrap',
+    html: `<span class="pin" style="--pin:${color}"><svg width="34" height="44" viewBox="0 0 34 44" aria-hidden="true"><path d="M17 42.5S3 27.6 3 16.8A14 14 0 0 1 31 16.8C31 27.6 17 42.5 17 42.5z" fill="${color}" stroke="#FFFFFF" stroke-width="3"/></svg><b>${escapeHtml(initialOf(label))}</b></span>`,
+    iconSize: [34, 44],
+    iconAnchor: [17, 42],
+    tooltipAnchor: [0, -38],
   });
 }
 
 /** 新增或更新一位參與者的標記 */
-export function upsertParticipant(p, { onDragEnd } = {}) {
+export function upsertParticipant(p, { onDragEnd, onClick } = {}) {
   let m = participantMarkers.get(p.id);
   if (!m) {
-    m = L.marker([p.lat, p.lng], { icon: dotIcon(p.color), draggable: true, keyboard: true, title: p.label, riseOnHover: true }).addTo(map);
+    m = L.marker([p.lat, p.lng], { icon: pinIcon(p.color, p.label), draggable: true, keyboard: true, title: p.label, riseOnHover: true }).addTo(map);
+    m.on('click', () => m._onClick?.());
     m.on('dragend', () => {
       const ll = m.getLatLng();
       onDragEnd?.({ lat: ll.lat, lng: ll.lng });
@@ -65,11 +77,12 @@ export function upsertParticipant(p, { onDragEnd } = {}) {
     participantMarkers.set(p.id, m);
   } else {
     m.setLatLng([p.lat, p.lng]);
-    m.setIcon(dotIcon(p.color));
+    m.setIcon(pinIcon(p.color, p.label));
   }
+  m._onClick = onClick;
   m.options.title = p.label;
   m.getElement()?.setAttribute('title', p.label);
-  m.bindTooltip(p.label, { direction: 'top', offset: [0, -12] });
+  m.bindTooltip(p.label, { direction: 'top' });
 }
 
 export function removeParticipant(id) {
@@ -103,7 +116,7 @@ export function showResult({ centroid, radiusM, top, chosen, onChoose }) {
   resultLayer = L.layerGroup().addTo(map);
 
   L.circle([centroid.lat, centroid.lng], {
-    radius: radiusM, color: '#0F766E', weight: 2, dashArray: '6 6', fillColor: '#0F766E', fillOpacity: 0.06, interactive: false,
+    radius: radiusM, color: ACCENT, weight: 2, dashArray: '6 6', fillColor: ACCENT, fillOpacity: 0.05, interactive: false,
   }).addTo(resultLayer);
 
   top.forEach((c, i) => {
@@ -164,24 +177,48 @@ export function clearPending() {
 }
 
 /**
- * 畫每位參與者的路線
- * @param {Array<{color:string, coords:Array<[number,number]>, approx:boolean}>} routes coords 為 [lat,lng]
+ * 畫每位參與者的路線：半透明光暈 + 白色底邊 + 該人顏色的線
+ * @param {Array<{pid:string, color:string, coords:Array<[number,number]>, approx:boolean}>} routes coords 為 [lat,lng]
  */
 export function drawRoutes(routes) {
   clearRoutes();
   routeLayer = L.layerGroup().addTo(map);
   for (const r of routes) {
-    L.polyline(r.coords, { color: '#FFFFFF', weight: 9, opacity: 0.9, interactive: false }).addTo(routeLayer);
-    L.polyline(r.coords, {
-      color: r.color, weight: 5, opacity: 0.95, lineCap: 'round', dashArray: r.approx ? '8 10' : null, interactive: false,
+    const glow = L.polyline(r.coords, { color: r.color, weight: 16, opacity: 0.14, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(routeLayer);
+    const casing = L.polyline(r.coords, { color: '#FFFFFF', weight: 9, opacity: 0.95, lineCap: 'round', lineJoin: 'round', interactive: false }).addTo(routeLayer);
+    const line = L.polyline(r.coords, {
+      color: r.color, weight: 5, opacity: 1, lineCap: 'round', lineJoin: 'round', dashArray: r.approx ? '8 10' : null, interactive: false,
     }).addTo(routeLayer);
+    if (!routeLines.has(r.pid)) routeLines.set(r.pid, []);
+    routeLines.get(r.pid).push([glow, casing, line]);
   }
+  applyRouteFocus();
   // 參與者標記保持在路線上方（標記在 markerPane，本來就在 overlayPane 之上）
+}
+
+/** 目前選中的參與者路線加粗，其他人變淡；pid 為 null 表示全部正常顯示 */
+export function focusRoute(pid) {
+  routeFocus = pid;
+  applyRouteFocus();
+}
+
+function applyRouteFocus() {
+  for (const [pid, parts] of routeLines) {
+    const on = routeFocus === pid;
+    const dim = routeFocus != null && !on;
+    for (const [glow, casing, line] of parts) {
+      glow.setStyle({ opacity: dim ? 0 : on ? 0.22 : 0.14, weight: on ? 20 : 16 });
+      casing.setStyle({ opacity: dim ? 0.5 : 0.95, weight: on ? 12 : 9 });
+      line.setStyle({ opacity: dim ? 0.3 : 1, weight: on ? 8 : 5 });
+      if (on) { glow.bringToFront(); casing.bringToFront(); line.bringToFront(); }
+    }
+  }
 }
 
 export function clearRoutes() {
   routeLayer?.remove();
   routeLayer = null;
+  routeLines.clear();
 }
 
 export function escapeHtml(s) {

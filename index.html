@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>聚點 MidMeet</title>
 <meta name="description" content="在地圖上標出每個人的出發地，依實際交通時間找出對大家最公平的碰面地點。">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%230F766E'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23D25353'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -20,7 +20,7 @@
 <section id="landing" class="landing" hidden>
   <div class="landing-card">
     <div class="brand">
-      <svg width="36" height="36" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#0F766E"/><circle cx="16" cy="16" r="5" fill="#FFFFFF"/><circle cx="8" cy="10" r="2.5" fill="#99F6E4"/><circle cx="24" cy="10" r="2.5" fill="#99F6E4"/><circle cx="16" cy="25" r="2.5" fill="#99F6E4"/></svg>
+      <svg width="36" height="36" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#D25353"/><circle cx="16" cy="16" r="5" fill="#FFFFFF"/><circle cx="8" cy="10" r="2.5" fill="#FFEAD3"/><circle cx="24" cy="10" r="2.5" fill="#FFEAD3"/><circle cx="16" cy="25" r="2.5" fill="#FFEAD3"/></svg>
       <span class="brand-name">聚點</span>
       <span class="brand-sub">MidMeet</span>
     </div>
@@ -29,7 +29,7 @@
       <svg viewBox="0 0 342 240" preserveAspectRatio="xMidYMid slice">
         <path d="M0 60 C 90 80, 200 40, 342 70" fill="none" stroke="#FFFFFF" stroke-width="10"/>
         <path d="M40 240 L 170 120 L 342 20" fill="none" stroke="#FDE68A" stroke-width="8"/>
-        <circle cx="171" cy="120" r="44" fill="#0F766E" fill-opacity="0.1" stroke="#0F766E" stroke-dasharray="5 5" stroke-width="2"/>
+        <circle cx="171" cy="120" r="44" fill="#D25353" fill-opacity="0.1" stroke="#D25353" stroke-dasharray="5 5" stroke-width="2"/>
         <path d="M60 50 Q 110 80 171 120" fill="none" stroke="#1D4ED8" stroke-width="4" stroke-linecap="round"/>
         <path d="M290 40 Q 230 90 171 120" fill="none" stroke="#C2410C" stroke-width="4" stroke-linecap="round"/>
         <path d="M80 210 Q 120 160 171 120" fill="none" stroke="#7C3AED" stroke-width="4" stroke-linecap="round"/>
@@ -38,7 +38,7 @@
         <circle cx="290" cy="40" r="9" fill="#C2410C" stroke="#FFFFFF" stroke-width="3"/>
         <circle cx="80" cy="210" r="9" fill="#7C3AED" stroke="#FFFFFF" stroke-width="3"/>
         <circle cx="300" cy="200" r="9" fill="#BE185D" stroke="#FFFFFF" stroke-width="3"/>
-        <circle cx="171" cy="120" r="14" fill="#0F766E" stroke="#FFFFFF" stroke-width="4"/>
+        <circle cx="171" cy="120" r="14" fill="#D25353" stroke="#FFFFFF" stroke-width="4"/>
       </svg>
     </div>
 
@@ -72,7 +72,7 @@
 
   <header class="topbar">
     <div class="brand">
-      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#0F766E"/><circle cx="16" cy="16" r="5" fill="#FFFFFF"/><circle cx="8" cy="10" r="2.5" fill="#99F6E4"/><circle cx="24" cy="10" r="2.5" fill="#99F6E4"/><circle cx="16" cy="25" r="2.5" fill="#99F6E4"/></svg>
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#D25353"/><circle cx="16" cy="16" r="5" fill="#FFFFFF"/><circle cx="8" cy="10" r="2.5" fill="#FFEAD3"/><circle cx="24" cy="10" r="2.5" fill="#FFEAD3"/><circle cx="16" cy="25" r="2.5" fill="#FFEAD3"/></svg>
       <span class="brand-name">聚點</span>
       <span class="brand-sub">MidMeet</span>
     </div>
@@ -101,16 +101,38 @@
           <span id="save-state" class="save-state" aria-live="polite"></span>
           <button type="button" id="btn-save" class="btn-save">儲存</button>
         </div>
-        <ul id="participant-list" class="participant-list"></ul>
+        <button type="button" id="summary" class="summary" aria-expanded="false" aria-controls="setup" hidden>
+          <span id="summary-dots" class="summary-dots" aria-hidden="true"></span>
+          <span id="summary-text" class="summary-text"></span>
+          <span class="summary-edit">修改<svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
+        </button>
+
+        <div id="setup" class="setup">
+          <ul id="participant-list" class="participant-list"></ul>
+          <div class="add-row">
+            <button type="button" id="btn-add" class="btn-add">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            新增地點
+          </button>
+          </div>
+        <div id="add-panel" class="add-panel" hidden>
+          <form id="search-form" class="search-form">
+            <input id="search-input" type="search" placeholder="輸入地名或地址，例如：桃園車站" autocomplete="off" aria-label="搜尋地點">
+            <button type="submit" id="btn-search" class="btn-primary btn-small">搜尋</button>
+          </form>
+          <p class="hint">也可以直接在地圖上點一下選擇位置。</p>
+          <ul id="search-results" class="search-results"></ul>
+          <button type="button" id="btn-add-cancel" class="link-btn">完成</button>
+        </div>
 
         <div class="options">
           <div class="opt-row">
             <span class="opt-label" id="lbl-profile">交通</span>
             <div class="seg" id="seg-profile" role="group" aria-labelledby="lbl-profile">
-              <button type="button" data-v="driving" aria-pressed="true">開車</button>
-              <button type="button" data-v="cycling" aria-pressed="false">自行車</button>
-              <button type="button" data-v="foot" aria-pressed="false">步行</button>
-              <button type="button" data-v="rail" aria-pressed="false" title="台鐵、高鐵、捷運與輕軌（簡化估算）">軌道</button>
+              <button type="button" data-v="driving" aria-pressed="true"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 16v2.5M19 16v2.5M3.5 16h17v-4.2L18.6 7a2 2 0 0 0-1.8-1.2H7.2A2 2 0 0 0 5.4 7L3.5 11.8z"/><path d="M3.5 11.8h17"/><circle cx="7.5" cy="13.9" r=".6"/><circle cx="16.5" cy="13.9" r=".6"/></svg>開車</button>
+              <button type="button" data-v="cycling" aria-pressed="false"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.5" cy="16.5" r="3.5"/><circle cx="18.5" cy="16.5" r="3.5"/><path d="M5.5 16.5 9 9h6l3.5 7.5M9 9l3 7.5L15 9M8 6.5h3"/></svg>自行車</button>
+              <button type="button" data-v="foot" aria-pressed="false"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4.5" r="1.8"/><path d="m9 21 2.5-6.5L14 17v4M7 12l3-4.5 4 1.5 2.5 3.5M11.5 14.5 12.5 9"/></svg>步行</button>
+              <button type="button" data-v="rail" aria-pressed="false" title="台鐵、高鐵、捷運與輕軌（簡化估算）"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="3" width="13" height="14" rx="3"/><path d="M5.5 11h13M8.5 20.5 10 17M15.5 20.5 14 17"/><circle cx="9" cy="14" r=".6"/><circle cx="15" cy="14" r=".6"/></svg>軌道</button>
             </div>
           </div>
           <div class="opt-row">
@@ -123,29 +145,16 @@
           <div class="opt-row">
             <span class="opt-label" id="lbl-category">地點</span>
             <div class="chips" id="chips-category" role="group" aria-labelledby="lbl-category">
-              <button type="button" data-v="station" aria-pressed="true">車站</button>
-              <button type="button" data-v="cafe" aria-pressed="true">咖啡廳</button>
-              <button type="button" data-v="restaurant" aria-pressed="true">餐廳</button>
+              <button type="button" data-v="station" aria-pressed="true"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="3" width="13" height="14" rx="3"/><path d="M5.5 11h13M8.5 20.5 10 17M15.5 20.5 14 17"/><circle cx="9" cy="14" r=".6"/><circle cx="15" cy="14" r=".6"/></svg>車站</button>
+              <button type="button" data-v="cafe" aria-pressed="true"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 9h12v5a5 5 0 0 1-5 5h-2a5 5 0 0 1-5-5z"/><path d="M16.5 10.5h1.5a2.5 2.5 0 0 1 0 5h-1.8M8.5 3.5v2.5M12.5 3.5v2.5"/></svg>咖啡廳</button>
+              <button type="button" data-v="restaurant" aria-pressed="true"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v7a2 2 0 0 0 2 2h0a2 2 0 0 0 2-2V3M9 12v9M17 21V3c-2 1.5-3 4-3 7v3h3"/></svg>餐廳</button>
             </div>
           </div>
         </div>
 
-        <div class="panel-actions">
-          <button type="button" id="btn-add" class="btn-add">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-            新增地點
-          </button>
-          <button type="button" id="btn-find" class="btn-primary" disabled>找中間點</button>
-        </div>
-
-        <div id="add-panel" class="add-panel" hidden>
-          <form id="search-form" class="search-form">
-            <input id="search-input" type="search" placeholder="輸入地名或地址，例如：桃園車站" autocomplete="off" aria-label="搜尋地點">
-            <button type="submit" id="btn-search" class="btn-primary btn-small">搜尋</button>
-          </form>
-          <p class="hint">也可以直接在地圖上點一下選擇位置。</p>
-          <ul id="search-results" class="search-results"></ul>
-          <button type="button" id="btn-add-cancel" class="link-btn">完成</button>
+          <div class="panel-actions">
+  <button type="button" id="btn-find" class="btn-primary" disabled>找中間點</button>
+          </div>
         </div>
 
         <p id="status" class="status" role="status" aria-live="polite" hidden></p>
@@ -164,18 +173,18 @@
 
         <section id="result" class="result" hidden>
           <div class="result-head">
-            <svg width="30" height="40" viewBox="0 0 24 30" fill="none" stroke="#0F766E" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 29s10-11 10-18a10 10 0 0 0-20 0c0 7 10 18 10 18z"/><circle cx="12" cy="11" r="3.5"/></svg>
+            <svg width="30" height="40" viewBox="0 0 24 30" fill="none" stroke="#D25353" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 29s10-11 10-18a10 10 0 0 0-20 0c0 7 10 18 10 18z"/><circle cx="12" cy="11" r="3.5"/></svg>
             <div class="result-title">
               <h1>中間點 <span id="result-approx" class="badge-approx" hidden title="交通時間服務暫時無法使用，改以直線距離估算">概略</span></h1>
               <p id="result-place"></p>
             </div>
           </div>
+          <h2 class="sub-head">推薦地點</h2>
           <ol id="rank-list" class="rank-list" aria-label="推薦地點前 3 名"></ol>
-          <div class="result-body">
-            <div id="time-bars" class="time-bars"></div>
-            <button type="button" id="btn-share" class="btn-share" disabled title="即將推出">分享</button>
-          </div>
+          <h2 class="sub-head">每個人要花多久</h2>
+          <div id="time-bars" class="time-bars"></div>
           <p id="result-note" class="result-note" hidden></p>
+          <button type="button" id="btn-share" class="btn-share" disabled title="分享連結即將推出">複製分享連結</button>
         </section>
       </div>
     </aside>
