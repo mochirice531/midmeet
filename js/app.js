@@ -4,7 +4,7 @@ import { searchPlace, reversePlace } from './geocode.js';
 import { computeMidpoint, rankCandidates, CATEGORIES } from './midpoint.js';
 import { fetchPois, TYPE_LABELS, setPoiCache } from './poi.js';
 import { fetchTable, fetchRoute } from './routing.js';
-import { buildRailGraph, railMatrix, railRoute, describeRoute } from './rail.js';
+import { buildRailGraph, railMatrix, railRoute, describeRoute, bestStations } from './rail.js';
 import { isConfigured } from './firebase.js';
 import { watchAuth, signInWithGoogle, signOutUser } from './auth.js';
 import { ensureUserProfile, saveMeetup, listMeetups, deleteMeetup, firestorePoiCache } from './db.js';
@@ -207,7 +207,13 @@ async function onFind() {
     const result = await computeMidpoint(
       participants,
       { profile: state.profile, mode: state.mode, categories: state.categories },
-      { fetchPois, fetchTable: tableFor, onProgress: (msg) => { if (token === resultToken) els.calcMsg.textContent = msg; } },
+      {
+        fetchPois,
+        fetchTable: tableFor,
+        // 軌道模式：地點只在最適合的車站附近找
+        findHubs: state.profile === 'rail' ? async (ps, mode) => bestStations(await getRailGraph(), ps, { mode }) : undefined,
+        onProgress: (msg) => { if (token === resultToken) els.calcMsg.textContent = msg; },
+      },
     );
     if (token !== resultToken) return;
     if (!result.top.length) throw new Error('找不到所有人都到得了的地點');
@@ -260,6 +266,8 @@ export function formatDuration(sec) {
   return min < 60 ? `${min} 分` : `${Math.floor(min / 60)} 時 ${min % 60} 分`;
 }
 
+const WALK_MPS = 4.5 / 3.6;
+
 function formatDistance(m) {
   if (m == null) return '';
   return m < 1000 ? `${Math.round(m)} 公尺` : `${(m / 1000).toFixed(1)} 公里`;
@@ -296,7 +304,11 @@ function showResult({ refit = true } = {}) {
     const area = document.createElement('span');
     area.className = 'rk-area';
     const typeLabel = TYPE_LABELS[cand.type] ?? '';
-    area.textContent = cand.address ? `${typeLabel} ${cand.address}`.trim() : typeLabel;
+    // 軌道模式：顯示離哪個車站多近；其他模式顯示行政區
+    const stationNote = cand.nearStation && cand.walkM > 0
+      ? `${typeLabel}・${cand.nearStation}步行 ${formatDuration(cand.walkM / WALK_MPS)}`
+      : '';
+    area.textContent = stationNote || (cand.address ? `${typeLabel} ${cand.address}`.trim() : typeLabel);
     text.append(strong, area);
     const badge = document.createElement('small');
     badge.className = 'rk-badge';
@@ -317,7 +329,7 @@ function showResult({ refit = true } = {}) {
       reversePlace(cand.lat, cand.lng).then((pl) => {
         if (!pl?.area) return;
         cand.address = pl.area;
-        area.textContent = `${typeLabel} ${pl.area}`.trim();
+        if (!stationNote) area.textContent = `${typeLabel} ${pl.area}`.trim();
         gmap.href = googleMapsUrl(cand);
         if (state.result === r && r.top[r.chosen] === cand) setPlace(cand.name, cand.address);
       }).catch(() => {});

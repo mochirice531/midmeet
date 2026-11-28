@@ -2,11 +2,13 @@
 //
 // 時間 = 步行到車站 + 候車（班距一半）+ 站間行駛 + 轉乘步行 + 步行到目的地
 // 不依出發時刻查實際班次；步行以直線距離 × 繞路係數 ÷ 步行速度估算。
-import { haversineM, SPEED_MPS, DETOUR_FACTOR } from './midpoint.js';
+import { haversineM, SPEED_MPS, DETOUR_FACTOR, scoreCandidates, rankCandidates } from './midpoint.js';
 
 export const ACCESS_RADIUS_M = 3000; // 出發地附近多遠內的車站可步行前往
 export const EGRESS_RADIUS_M = 2000; // 目的地附近多遠內的車站可步行抵達
 export const FALLBACK_NEAREST = 2; // 半徑內沒有車站時，改取最近的幾站
+export const HUB_COUNT = 3; // 軌道模式：在幾個最適合的車站附近找地點
+export const HUB_MIN_GAP_M = 800; // 挨在一起的車站（例如同一站的台鐵與捷運）只留一個
 
 const EDGE_BOARD = 0;
 const EDGE_RIDE = 1;
@@ -70,6 +72,28 @@ export function buildRailGraph(data) {
   }
 
   return { stations, lines, S, adj, onboardInfo, systems: data.systems ?? {}, source: data.source };
+}
+
+/** 車站顯示名稱：「中壢」→「中壢站」，高鐵加前綴 */
+export function stationLabel(s) {
+  const base = s.name.endsWith('站') ? s.name : `${s.name}站`;
+  return s.system === 'THSR' ? `高鐵${base}` : base;
+}
+
+/**
+ * 以所有參與者的軌道時間評分每個車站，依公平／效率挑出前 n 個（彼此至少相隔 HUB_MIN_GAP_M）
+ * @returns {Array<{name,lat,lng,system,label,maxS,sumS}>}
+ */
+export function bestStations(graph, participants, { mode = 'fair', n = HUB_COUNT } = {}) {
+  const { durations } = railMatrix(graph, participants, graph.stations);
+  const scored = scoreCandidates({ durations }, graph.stations);
+  const out = [];
+  for (const s of rankCandidates(scored, mode, scored.length)) {
+    if (out.some((h) => haversineM(h, s) < HUB_MIN_GAP_M)) continue;
+    out.push({ name: s.name, lat: s.lat, lng: s.lng, system: s.system, label: stationLabel(s), maxS: s.maxS, sumS: s.sumS });
+    if (out.length >= n) break;
+  }
+  return out;
 }
 
 /** 某點附近可步行的車站：半徑內全部；半徑內沒有則取最近的幾站 */

@@ -1,5 +1,5 @@
 // rail.js 的測試案例（瀏覽器與 Node 共用）
-import { buildRailGraph, railMatrix, railRoute, describeRoute, walkSec, nearbyStations } from '../js/rail.js';
+import { buildRailGraph, railMatrix, railRoute, describeRoute, walkSec, nearbyStations, bestStations, stationLabel } from '../js/rail.js';
 
 function fail(msg) { throw new Error(msg); }
 const eq = (a, b, msg = '') => { if (a !== b) fail(`${msg} 預期 ${JSON.stringify(b)}，實際 ${JSON.stringify(a)}`); };
@@ -28,6 +28,18 @@ const G = buildRailGraph(DATA);
 const at = (lat, lng) => ({ lat, lng });
 
 export const cases = [
+  ['bestStations：公平模式挑最大時間最小的車站，相鄰車站只留一個', () => {
+    // A、E 兩人：D 最公平；C 緊鄰 D 被略過；其次是 B
+    const hubs = bestStations(G, [at(0, 0), at(0, 0.20)], { mode: 'fair', n: 2 });
+    eq(hubs.map((h) => h.name).join(','), 'D,B');
+    eq(hubs[0].label, 'D站');
+    ok(hubs[0].maxS <= hubs[1].maxS, '依 maxS 排序');
+  }],
+  ['stationLabel：補「站」、高鐵加前綴', () => {
+    eq(stationLabel({ system: 'TRA', name: '中壢' }), '中壢站');
+    eq(stationLabel({ system: 'THSR', name: '桃園' }), '高鐵桃園站');
+    eq(stationLabel({ system: 'TRTC', name: '台北車站' }), '台北車站');
+  }],
   ['walkSec：1 公里約 17 分（含繞路係數）', () => {
     near(walkSec(at(0, 0), at(0, 0.009)), 1040, 30);
   }],
