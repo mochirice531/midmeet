@@ -48,7 +48,6 @@ button:active:not(:disabled) { transform: scale(.98); }
 /* ---------- 地圖 ---------- */
 .stage { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 .map { position: absolute; inset: 0; background: var(--color-paper); }
-.map .leaflet-tile-pane { filter: grayscale(.6) sepia(.1) contrast(.94) brightness(1.04); }
 .map.picking { cursor: crosshair; }
 .map.picking .leaflet-grab { cursor: crosshair; }
 
