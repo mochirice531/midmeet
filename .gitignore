@@ -3,3 +3,5 @@ node_modules/
 Thumbs.db
 desktop.ini
 .claude/settings.local.json
+.env
+.env.*
