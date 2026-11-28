@@ -57,13 +57,19 @@ const isStation = (r) => (r.category || r.class) === 'railway' && ['station', 'h
 function toPlace(r) {
   const a = r.address || {};
   const area = shortAddress(a);
-  const road = a.road ? `${a.road}${a.house_number ? a.house_number + '號' : ''}` : '';
+  const road = a.road ? `${a.road}${a.house_number ? String(a.house_number).replace(/號$/, '') + '號' : ''}` : '';
   let name = r.name || road || area || r.display_name?.split(',')[0] || '';
   // OSM 的車站名稱常只有「中壢」，補上「站」比較好認
   if (isStation(r) && name && !name.endsWith('站')) name += '站';
+  // 完整地址：縣市＋區＋路名門牌（沒有路名就用地名）
+  // 路沒有名字時：縣市區＋里＋社區／聚落名，例如「桃園市中壢區洽溪里 悅新西雅圖」
+  const li = a.suburb && !area.includes(a.suburb) ? a.suburb : '';
+  const locality = [r.name, a.neighbourhood, a.residential, a.hamlet, a.quarter].find((x) => x && x !== area && x !== li) || '';
+  const address = road ? `${area}${road}` : [`${area}${li}`, locality].filter(Boolean).join(' ');
   return {
     name,
     area,
+    address,
     display: r.display_name || name,
     lat: Number(r.lat),
     lng: Number(r.lon),
@@ -80,7 +86,7 @@ export async function searchPlace(q, { viewbox } = {}) {
   q = q.trim();
   if (!q) return [];
   const vb = viewbox ? viewbox.map((n) => n.toFixed(2)).join(',') : '';
-  const key = `mm:geo:${COUNTRY}:${vb}:${q}`;
+  const key = `mm:geo2:${COUNTRY}:${vb}:${q}`;
   const hit = cacheGet(key);
   if (hit) return hit;
   const params = new URLSearchParams({
@@ -112,7 +118,7 @@ export async function searchPlace(q, { viewbox } = {}) {
  * @returns {Promise<{name,area,display,lat,lng}|null>}
  */
 export async function reversePlace(lat, lng) {
-  const key = `mm:rev:${lat.toFixed(4)},${lng.toFixed(4)}`;
+  const key = `mm:rev2:${lat.toFixed(4)},${lng.toFixed(4)}`;
   const hit = cacheGet(key);
   if (hit !== undefined) return hit;
   const params = new URLSearchParams({

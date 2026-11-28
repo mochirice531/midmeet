@@ -9,19 +9,25 @@ import { isConfigured } from './firebase.js';
 import { watchAuth, signInWithGoogle, signOutUser } from './auth.js';
 import { ensureUserProfile, saveMeetup, listMeetups, deleteMeetup, firestorePoiCache } from './db.js';
 
-// 參與者顏色（前 4 色依設計稿；light 用於深色底的時間橫條）
+// 參與者顏色：低飽和度、彼此仍好分辨；白字縮寫疊在上面仍清楚
 export const COLORS = [
-  { main: '#1D4ED8', light: '#60A5FA' },
-  { main: '#C2410C', light: '#FB923C' },
-  { main: '#7C3AED', light: '#A78BFA' },
-  { main: '#BE185D', light: '#F472B6' },
-  { main: '#A16207', light: '#FACC15' },
-  { main: '#15803D', light: '#4ADE80' },
-  { main: '#B91C1C', light: '#F87171' },
-  { main: '#0369A1', light: '#38BDF8' },
-  { main: '#475569', light: '#94A3B8' },
-  { main: '#A21CAF', light: '#E879F9' },
+  { main: '#56708F' }, // 灰藍
+  { main: '#B0704E' }, // 陶土
+  { main: '#7A6A9C' }, // 灰紫
+  { main: '#A0607A' }, // 乾燥玫瑰
+  { main: '#9A8247' }, // 赭黃
+  { main: '#5E8770' }, // 鼠尾草綠
+  { main: '#4E8288' }, // 灰青
+  { main: '#7D6650' }, // 棕
+  { main: '#6B7280' }, // 灰
+  { main: '#8E6A8F' }, // 灰莓
 ];
+// 舊版高飽和色 → 新色（讀取舊聚會時依順序換掉）
+const LEGACY_COLORS = ['#1D4ED8', '#C2410C', '#7C3AED', '#BE185D', '#A16207', '#15803D', '#B91C1C', '#0369A1', '#475569', '#A21CAF'];
+const migrateColor = (c) => {
+  const k = LEGACY_COLORS.indexOf(String(c).toUpperCase());
+  return k >= 0 ? COLORS[k].main : c;
+};
 const MAX_PARTICIPANTS = 10;
 const MIN_PARTICIPANTS = 2;
 
@@ -101,7 +107,12 @@ function nextLabel() {
   for (let n = 1; ; n++) if (!used.has(`參與者 ${n}`)) return `參與者 ${n}`;
 }
 
-export const lightOf = (color) => COLORS.find((c) => c.main === color)?.light ?? color;
+/** Google 地圖搜尋連結：有店名就搜「店名 行政區」，沒有就用座標 */
+function googleMapsUrl(cand) {
+  const named = cand.name && !/^[\d.,\s-]+$/.test(cand.name);
+  const query = named ? `${cand.name} ${cand.address || ''}`.trim() : `${cand.lat},${cand.lng}`;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+}
 
 function formatLatLng({ lat, lng }) {
   return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
@@ -142,7 +153,7 @@ async function fillAddress(p) {
   try {
     const place = await reversePlace(lat, lng);
     if (!place || p.lat !== lat || p.lng !== lng || !state.participants.includes(p)) return;
-    p.address = place.name && place.area && !place.name.includes(place.area) ? `${place.name}（${place.area}）` : (place.name || place.area || p.address);
+    p.address = place.address || place.name || p.address;
     setDirty(true);
     render();
   } catch { /* 查不到就保留座標文字 */ }
@@ -292,12 +303,22 @@ function showResult({ refit = true } = {}) {
     badge.textContent = r.mode === 'efficient' ? `合計 ${formatDuration(cand.sumS)}` : `最久 ${formatDuration(cand.maxS)}`;
     btn.append(rk, text, badge);
     btn.addEventListener('click', () => chooseCandidate(i));
-    li.append(btn);
+    // 箭頭：在 Google 地圖搜尋這家店（店名＋行政區）
+    const gmap = document.createElement('a');
+    gmap.className = 'rk-gmap';
+    gmap.target = '_blank';
+    gmap.rel = 'noopener';
+    gmap.href = googleMapsUrl(cand);
+    gmap.title = '在 Google 地圖開啟';
+    gmap.setAttribute('aria-label', `在 Google 地圖開啟「${cand.name}」`);
+    gmap.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>';
+    li.append(btn, gmap);
     if (!cand.address) {
       reversePlace(cand.lat, cand.lng).then((pl) => {
         if (!pl?.area) return;
         cand.address = pl.area;
         area.textContent = `${typeLabel} ${pl.area}`.trim();
+        gmap.href = googleMapsUrl(cand);
         if (state.result === r && r.top[r.chosen] === cand) setPlace(cand.name, cand.address);
       }).catch(() => {});
     }
@@ -473,7 +494,7 @@ function applyMeetup(m) {
   state.profile = m?.profile ?? 'driving';
   state.mode = m?.mode ?? 'fair';
   state.categories = m?.category?.length ? [...m.category] : [...CATEGORIES];
-  state.participants = (m?.participants ?? []).map((p) => ({ ...p }));
+  state.participants = (m?.participants ?? []).map((p) => ({ ...p, color: migrateColor(p.color) }));
   for (const p of state.participants) M.upsertParticipant(p, markerHandlers(p.id));
 
   const r = m?.result;
@@ -631,7 +652,7 @@ function renderSearchResults(places, error) {
     small.textContent = pl.display;
     btn.append(strong, small);
     btn.addEventListener('click', () => {
-      const p = addParticipant({ lat: pl.lat, lng: pl.lng, address: pl.name, source: 'search' });
+      const p = addParticipant({ lat: pl.lat, lng: pl.lng, address: pl.address || pl.name, source: 'search' });
       if (!p) return;
       M.focusPoint(p, 14);
       els.searchInput.value = '';
