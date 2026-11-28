@@ -44,7 +44,8 @@ function authErrorMessage(err) {
     case 'auth/unauthorized-domain':
       return '這個網址尚未加入 Firebase「授權網域」';
     case 'auth/operation-not-allowed':
-      return 'Firebase 尚未啟用 Google 登入';
+    case 'auth/configuration-not-found':
+      return 'Firebase 尚未啟用 Google 登入（主控台 → Authentication → 登入方式）';
     case 'auth/network-request-failed':
       return '網路連線失敗，請稍後再試';
     default:
