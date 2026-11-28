@@ -18,7 +18,7 @@
 ## 技術選型
 | 用途 | 技術 |
 | --- | --- |
-| 地圖 | Leaflet 1.9 + Esri World Light Gray Canvas 淺灰底圖（不需金鑰；必須顯示「Powered by Esri」與資料來源含 © OpenStreetMap 貢獻者）。地名、地點、路線仍用下列 OSM 服務。CARTO 底圖現在需要 API key，不要用。地圖以 `maxBounds` 限制在台灣附近（含離島），最小縮放 7 |
+| 地圖 | Leaflet 1.9 + Esri World Light Gray Canvas 淺灰底圖（不需金鑰；必須顯示「Powered by Esri」與資料來源含 © OpenStreetMap 貢獻者）。地名、地點、路線仍用下列 OSM 服務。CARTO 底圖現在需要 API key，不要用。地圖以 `maxBounds` 限制在台灣附近（含離島；東邊多留約 3 度海面讓東海岸能移到右側面板左邊），最小縮放 7 |
 | 地名轉座標 | Nominatim（全站每秒最多 1 次；禁止邊打字邊查，只在按「搜尋」時查；結果要快取） |
 | 候選碰面地點 | Overpass API（只在按「找中間點」時查一次；結果快取到 Firestore `poiCache`） |
 | 交通時間矩陣、路線 | OSRM 公開服務（FOSSGIS `routing.openstreetmap.de`）；失敗時退回直線距離並標示「概略」 |

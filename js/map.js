@@ -15,7 +15,8 @@ const ACCENT = '#D25353';
 
 export function initMap(el) {
   // 地圖限制在台灣附近（含金門、馬祖、蘭嶼、綠島、澎湖），拖不出去、也不能縮到看見整個亞洲
-  const TAIWAN_BOUNDS = L.latLngBounds([21.3, 117.6], [26.9, 122.6]);
+  // 東邊多留約 3 度海面：右側浮動面板會蓋住地圖，東海岸要能拖到面板左邊、放大時也不會被擠向西邊
+  const TAIWAN_BOUNDS = L.latLngBounds([21.3, 117.6], [26.9, 125.6]);
   map = L.map(el, {
     zoomControl: false,
     attributionControl: false,
