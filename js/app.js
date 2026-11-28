@@ -2,11 +2,11 @@
 import * as M from './map.js';
 import { searchPlace, reversePlace } from './geocode.js';
 import { computeMidpoint, CATEGORIES } from './midpoint.js';
-import { fetchPois, TYPE_LABELS } from './poi.js';
+import { fetchPois, TYPE_LABELS, setPoiCache } from './poi.js';
 import { fetchTable, fetchRoute } from './routing.js';
 import { isConfigured } from './firebase.js';
 import { watchAuth, signInWithGoogle, signOutUser } from './auth.js';
-import { ensureUserProfile } from './db.js';
+import { ensureUserProfile, saveMeetup, listMeetups, deleteMeetup, firestorePoiCache } from './db.js';
 
 // 參與者顏色（前 4 色依設計稿；light 用於深色底的時間橫條）
 export const COLORS = [
@@ -32,6 +32,10 @@ const state = {
   mode: 'fair', // fair | efficient（V1 才開放切換）
   categories: [...CATEGORIES],
   result: null, // computeMidpoint 的結果 + chosen
+  user: null, // Firebase 使用者；本機試用模式為 null
+  meetupId: null, // 目前開啟的聚會（尚未儲存為 null）
+  aiNote: null,
+  dirty: false, // 是否有未儲存的變更
 };
 let resultToken = 0; // 參與者變動後讓進行中的計算／路線作廢
 
@@ -53,6 +57,12 @@ const els = {
   timeBars: $('time-bars'),
   status: $('status'),
   toast: $('toast'),
+  meetupName: $('meetup-name'),
+  saveState: $('save-state'),
+  btnSave: $('btn-save'),
+  dlg: $('meetups-dialog'),
+  dlgList: $('meetups-list'),
+  dlgStatus: $('meetups-status'),
 };
 
 // ---------- 參與者 ----------
@@ -111,6 +121,7 @@ async function fillAddress(p) {
     const place = await reversePlace(lat, lng);
     if (!place || p.lat !== lat || p.lng !== lng || !state.participants.includes(p)) return;
     p.address = place.name && place.area && !place.name.includes(place.area) ? `${place.name} · ${place.area}` : (place.name || place.area || p.address);
+    setDirty(true);
     render();
   } catch { /* 查不到就保留座標文字 */ }
 }
@@ -131,6 +142,7 @@ function removeParticipant(id) {
 
 function participantsChanged({ keepResult = false } = {}) {
   if (!keepResult) invalidateResult();
+  setDirty(true);
   render();
   if (keepResult && state.result) showResult({ refit: false }); // 改名時更新時間橫條上的名字
 }
@@ -165,6 +177,7 @@ async function onFind() {
     if (token !== resultToken) return;
     if (!result.top.length) throw new Error('找不到所有人都到得了的地點');
     state.result = { ...result, chosen: 0, computedAt: new Date().toISOString() };
+    setDirty(true);
     setStatus(result.warnings.join('；'));
     showResult();
   } catch (err) {
@@ -179,6 +192,7 @@ async function onFind() {
 function chooseCandidate(i) {
   if (!state.result || i === state.result.chosen) return;
   state.result.chosen = i;
+  setDirty(true);
   showResult({ refit: false });
 }
 
@@ -284,6 +298,192 @@ async function loadRoutes(r) {
   if (state.result !== r || r.chosen !== idx) return; // 期間換了地點或結果已作廢
   M.drawRoutes(routes);
   if (routes.some((x) => x.approx) && !r.approx) setStatus('部分路線無法取得，以虛線直線表示。');
+}
+
+// ---------- 儲存聚會 ----------
+function setDirty(v) {
+  state.dirty = v;
+  if (!state.user) { els.saveState.textContent = ''; return; }
+  els.saveState.textContent = v
+    ? (state.meetupId ? '有未儲存的變更' : (state.participants.length ? '尚未儲存' : ''))
+    : (state.meetupId ? '已儲存' : '');
+}
+
+/** 只存需要的欄位（不存全部候選點分數與路線） */
+function serializeResult() {
+  const r = state.result;
+  if (!r) return null;
+  return {
+    centroid: r.centroid,
+    radiusM: r.radiusM,
+    approx: r.approx,
+    usedOrigins: r.usedOrigins,
+    top: r.top.map(({ index, ...c }) => c),
+    chosen: r.chosen,
+    computedAt: r.computedAt,
+  };
+}
+
+async function onSave() {
+  if (!state.user) { toast('登入後才能儲存聚會'); return; }
+  if (!state.participants.length) { toast('請先新增參與者再儲存'); return; }
+  const name = els.meetupName.value.trim().slice(0, 60) || '未命名聚會';
+  els.meetupName.value = name;
+  els.btnSave.disabled = true;
+  els.saveState.textContent = '儲存中…';
+  try {
+    state.meetupId = await saveMeetup(state.user.uid, state.meetupId, {
+      name,
+      profile: state.profile,
+      mode: state.mode,
+      category: state.categories,
+      participants: state.participants,
+      result: serializeResult(),
+      aiNote: state.aiNote,
+    });
+    setDirty(false);
+    toast(`已儲存「${name}」`);
+  } catch (err) {
+    console.error(err);
+    setDirty(state.dirty);
+    toast(`儲存失敗：${err.code === 'permission-denied' ? '沒有權限（請確認 Firestore 規則已發布）' : err.message}`);
+  } finally {
+    els.btnSave.disabled = !state.user;
+  }
+}
+
+/** 清空地圖與卡片上的規劃 */
+function clearPlan() {
+  setAdding(false);
+  resultToken++;
+  state.busy = false;
+  for (const p of state.participants) M.removeParticipant(p.id);
+  state.participants = [];
+  state.result = null;
+  M.clearResult();
+  els.result.hidden = true;
+  els.btnFind.textContent = '找中間點';
+  setStatus('');
+}
+
+/** 開啟已儲存的聚會；m 為 null 表示開新的空白聚會 */
+function applyMeetup(m) {
+  clearPlan();
+  state.meetupId = m?.id ?? null;
+  state.aiNote = m?.aiNote ?? null;
+  els.meetupName.value = m?.name ?? '';
+  state.profile = m?.profile ?? 'driving';
+  state.mode = m?.mode ?? 'fair';
+  state.categories = m?.category?.length ? [...m.category] : [...CATEGORIES];
+  state.participants = (m?.participants ?? []).map((p) => ({ ...p }));
+  for (const p of state.participants) M.upsertParticipant(p, { onDragEnd: (pos) => moveParticipant(p.id, pos) });
+
+  const r = m?.result;
+  if (r?.top?.length) {
+    state.result = {
+      ...r,
+      profile: state.profile,
+      mode: state.mode,
+      warnings: [],
+      chosen: Math.min(Math.max(0, r.chosen ?? 0), r.top.length - 1),
+    };
+  }
+  render();
+  if (state.result) showResult();
+  else if (state.participants.length) M.fitPoints(state.participants);
+  setDirty(false);
+}
+
+function confirmDiscard() {
+  if (!state.dirty || !state.participants.length) return true;
+  return window.confirm('目前的聚會有未儲存的變更，確定要離開嗎？');
+}
+
+// ---------- 我的聚會 ----------
+function formatDate(ts) {
+  const d = ts?.toDate?.();
+  if (!d) return '';
+  return d.toLocaleString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+async function openMeetups() {
+  if (!state.user) { toast('登入後才能使用「我的聚會」'); return; }
+  setMenu(false);
+  els.dlgList.replaceChildren();
+  els.dlgStatus.textContent = '載入中…';
+  if (!els.dlg.open) els.dlg.showModal();
+  try {
+    renderMeetups(await listMeetups(state.user.uid));
+  } catch (err) {
+    console.error(err);
+    els.dlgStatus.textContent = `讀取失敗：${err.message}`;
+  }
+}
+
+function renderMeetups(items) {
+  els.dlgStatus.textContent = items.length ? '' : '還沒有儲存的聚會。標好參與者後按卡片上的「儲存」，就會出現在這裡。';
+  els.dlgList.replaceChildren(...items.map((m) => {
+    const li = document.createElement('li');
+    li.className = 'meetup-card' + (m.id === state.meetupId ? ' current' : '');
+
+    const text = document.createElement('div');
+    text.className = 'mc-text';
+    const strong = document.createElement('strong');
+    strong.textContent = m.name;
+    strong.title = m.name;
+    const meta = document.createElement('div');
+    meta.className = 'mc-meta';
+    const dots = document.createElement('span');
+    dots.className = 'mc-dots';
+    dots.setAttribute('aria-hidden', 'true');
+    for (const p of m.participants ?? []) {
+      const i = document.createElement('i');
+      i.style.background = p.color;
+      dots.append(i);
+    }
+    const count = document.createElement('span');
+    count.textContent = `${m.participants?.length ?? 0} 人`;
+    const place = document.createElement('span');
+    const chosen = m.result?.top?.[m.result.chosen ?? 0];
+    place.textContent = chosen ? `地點：${chosen.name}` : '尚未找中間點';
+    const date = document.createElement('span');
+    date.textContent = formatDate(m.updatedAt);
+    meta.append(dots, count, place, date);
+    text.append(strong, meta);
+
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'mc-open';
+    open.textContent = m.id === state.meetupId ? '目前開啟' : '開啟';
+    open.addEventListener('click', () => {
+      if (m.id !== state.meetupId && !confirmDiscard()) return;
+      applyMeetup(m);
+      els.dlg.close();
+    });
+
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'mc-delete';
+    del.textContent = '刪除';
+    del.setAttribute('aria-label', `刪除「${m.name}」`);
+    del.addEventListener('click', async () => {
+      if (!window.confirm(`確定要刪除「${m.name}」嗎？刪除後無法復原。`)) return;
+      del.disabled = true;
+      try {
+        await deleteMeetup(state.user.uid, m.id);
+        li.remove();
+        if (m.id === state.meetupId) { state.meetupId = null; setDirty(true); }
+        if (!els.dlgList.children.length) renderMeetups([]);
+        else els.dlgStatus.textContent = `已刪除「${m.name}」`; // 對話框開著時 toast 會被蓋住
+      } catch (err) {
+        del.disabled = false;
+        toast(`刪除失敗：${err.message}`);
+      }
+    });
+
+    li.append(text, open, del);
+    return li;
+  }));
 }
 
 // ---------- 新增模式 ----------
@@ -437,7 +637,20 @@ els.btnAddCancel.addEventListener('click', () => setAdding(false));
 els.searchForm.addEventListener('submit', onSearch);
 els.btnFind.addEventListener('click', onFind);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.adding) setAdding(false); });
-$('btn-meetups').addEventListener('click', () => toast('「我的聚會」會在下一步加入'));
+$('btn-meetups').addEventListener('click', openMeetups);
+$('btn-meetups-close').addEventListener('click', () => els.dlg.close());
+els.dlg.addEventListener('click', (e) => { if (e.target === els.dlg) els.dlg.close(); }); // 點背景關閉
+$('btn-new-meetup').addEventListener('click', () => {
+  if (!confirmDiscard()) return;
+  applyMeetup(null);
+  els.dlg.close();
+});
+els.btnSave.addEventListener('click', onSave);
+els.meetupName.addEventListener('input', () => setDirty(true));
+els.meetupName.addEventListener('keydown', (e) => { if (e.key === 'Enter') els.meetupName.blur(); });
+window.addEventListener('beforeunload', (e) => {
+  if (state.user && state.dirty && state.participants.length) e.preventDefault();
+});
 
 render();
 
@@ -511,6 +724,8 @@ authEls.btnLogin.addEventListener('click', async () => {
 
 authEls.btnLogout.addEventListener('click', async () => {
   setMenu(false);
+  if (!confirmDiscard()) return;
+  state.dirty = false; // 已確認放棄，避免 beforeunload 再問一次
   await signOutUser();
   location.reload(); // 清掉畫面上的參與者與結果
 });
@@ -519,11 +734,20 @@ if (!isConfigured) {
   authEls.btnLogin.disabled = true;
   authEls.setupNotice.hidden = false;
   authEls.btnLocal.hidden = !isLocalhost; // 試用模式只開放在本機開發時使用
-  authEls.btnLocal.addEventListener('click', () => { renderAccount(null); showScreen('app'); });
+  authEls.btnLocal.addEventListener('click', () => {
+    renderAccount(null);
+    els.btnSave.disabled = true;
+    els.btnSave.title = '本機試用模式無法儲存';
+    showScreen('app');
+  });
 }
 
 watchAuth(async (user) => {
-  if (!user) { showScreen('landing'); return; }
+  state.user = user;
+  if (!user) { setPoiCache(null); showScreen('landing'); return; }
+  setPoiCache(firestorePoiCache);
+  els.btnSave.disabled = false;
+  els.btnSave.title = '';
   renderAccount(user);
   showScreen('app');
   try {

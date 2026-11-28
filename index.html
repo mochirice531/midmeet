@@ -95,6 +95,11 @@
 
     <aside class="panel" aria-label="聚會規劃">
       <div class="panel-scroll">
+        <div class="meetup-bar">
+          <input id="meetup-name" class="meetup-name" maxlength="60" placeholder="未命名聚會" aria-label="聚會名稱" autocomplete="off">
+          <span id="save-state" class="save-state" aria-live="polite"></span>
+          <button type="button" id="btn-save" class="btn-save">儲存</button>
+        </div>
         <ul id="participant-list" class="participant-list"></ul>
 
         <div class="panel-actions">
@@ -136,6 +141,22 @@
 
     <div id="toast" class="toast" role="alert" hidden></div>
   </main>
+
+  <!-- 我的聚會 -->
+  <dialog id="meetups-dialog" class="meetups-dialog" aria-labelledby="meetups-title">
+    <div class="dlg-head">
+      <h2 id="meetups-title">我的聚會</h2>
+      <button type="button" id="btn-meetups-close" class="icon-btn" aria-label="關閉">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <button type="button" id="btn-new-meetup" class="btn-new-meetup">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      規劃新的聚會
+    </button>
+    <p id="meetups-status" class="meetups-status" role="status"></p>
+    <ul id="meetups-list" class="meetups-list"></ul>
+  </dialog>
 
 </div>
 </body>

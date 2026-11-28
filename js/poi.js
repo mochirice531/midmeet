@@ -42,8 +42,26 @@ const localCache = {
   },
 };
 let cache = localCache;
-/** 之後接 Firestore 時呼叫：setPoiCache({ get: async key => pois|null, set: async (key, pois) => {} }) */
-export function setPoiCache(c) { cache = c ?? localCache; }
+/**
+ * 登入後接上 Firestore poiCache：先查本機，再查 Firestore；寫入時兩邊都寫。
+ * 傳 null 則只用本機快取。
+ * @param {{get:(key:string)=>Promise<Array|null>, set:(key:string, pois:Array)=>Promise<void>}|null} remote
+ */
+export function setPoiCache(remote) {
+  cache = !remote ? localCache : {
+    async get(key) {
+      const local = await localCache.get(key);
+      if (local) return local;
+      const hit = await remote.get(key).catch((err) => { console.warn('poiCache 讀取失敗：', err.message); return null; });
+      if (hit) await localCache.set(key, hit);
+      return hit;
+    },
+    async set(key, pois) {
+      await localCache.set(key, pois);
+      await remote.set(key, pois).catch((err) => console.warn('poiCache 寫入失敗：', err.message));
+    },
+  };
+}
 
 export function buildQuery(center, radiusM, categories) {
   const around = `(around:${Math.round(radiusM)},${center.lat.toFixed(6)},${center.lng.toFixed(6)})`;

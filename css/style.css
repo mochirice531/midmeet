@@ -95,7 +95,24 @@ a:hover { color: var(--primary-dark); }
 }
 .panel-scroll { overflow-y: auto; overscroll-behavior: contain; }
 
-.participant-list { list-style: none; margin: 0; padding: 16px 20px 0; display: flex; flex-direction: column; }
+.meetup-bar {
+  display: flex; align-items: center; gap: 8px; padding: 14px 16px 12px 20px; border-bottom: 1px solid var(--line-soft);
+}
+.meetup-name {
+  flex: 1; min-width: 0; height: 40px; padding: 0 8px; margin-left: -8px; border: 1px solid transparent; border-radius: 8px;
+  font-size: 17px; font-weight: 700; color: var(--ink); background: transparent;
+}
+.meetup-name:hover { border-color: var(--line-soft); }
+.meetup-name:focus { outline: none; border-color: var(--primary); background: #fff; }
+.meetup-name::placeholder { color: #94A3B8; }
+.save-state { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.btn-save {
+  height: 40px; padding: 0 18px; border: none; border-radius: 10px; background: var(--primary); color: #fff;
+  font-size: 15px; font-weight: 700; flex: none;
+}
+.btn-save:hover:not(:disabled) { background: var(--primary-dark); }
+
+.participant-list { list-style: none; margin: 0; padding: 8px 20px 0; display: flex; flex-direction: column; }
 .participant-list:empty { display: none; }
 .participant { min-height: 68px; display: flex; align-items: center; gap: 14px; }
 .p-avatar {
@@ -187,6 +204,36 @@ a:hover { color: var(--primary-dark); }
   height: 52px; padding: 0 26px; border: none; border-radius: 12px; background: var(--share); color: #fff;
   font-size: 16px; font-weight: 500; flex: none;
 }
+
+/* ---------- 我的聚會 ---------- */
+.meetups-dialog {
+  width: min(560px, calc(100% - 32px)); max-height: min(720px, calc(100% - 48px)); padding: 0;
+  border: 1px solid var(--ink); border-radius: 24px; box-shadow: 0 20px 50px rgba(15, 23, 42, .25);
+  color: var(--ink); font-family: var(--font);
+}
+.meetups-dialog[open] { display: flex; flex-direction: column; }
+.meetups-dialog::backdrop { background: rgba(15, 23, 42, .35); }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 16px 8px 24px; }
+.dlg-head h2 { margin: 0; font-size: 22px; font-weight: 700; }
+.btn-new-meetup {
+  margin: 4px 24px 8px; height: 48px; border: 1px dashed var(--primary); border-radius: 12px; background: var(--primary-soft);
+  color: var(--primary); font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.meetups-status { margin: 0 24px; font-size: 14px; color: var(--muted); }
+.meetups-status:empty { display: none; }
+.meetups-list { list-style: none; margin: 0; padding: 8px 24px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+.meetup-card {
+  border: 1px solid var(--line-soft); border-radius: 14px; padding: 14px 16px; display: flex; align-items: center; gap: 12px;
+}
+.meetup-card.current { border: 2px solid var(--primary); padding: 13px 15px; }
+.meetup-card .mc-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.meetup-card strong { font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meetup-card .mc-meta { font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.meetup-card .mc-dots { display: flex; gap: 3px; }
+.meetup-card .mc-dots i { width: 10px; height: 10px; border-radius: 50%; display: block; }
+.mc-open { height: 40px; padding: 0 16px; border: none; border-radius: 10px; background: var(--primary); color: #fff; font-size: 14px; font-weight: 700; }
+.mc-delete { height: 40px; padding: 0 10px; border: none; border-radius: 10px; background: none; color: var(--muted); font-size: 14px; }
+.mc-delete:hover { color: var(--danger); background: #FEF2F2; }
 
 /* ---------- 帳號選單 ---------- */
 .account { position: relative; }
