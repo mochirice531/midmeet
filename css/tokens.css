@@ -19,16 +19,22 @@
   --color-focus: oklch(55% 0.11 186);
 
   /* 中性色：帶一點青綠的灰，不用預設的石板灰 */
-  --color-paper: oklch(95.2% 0.011 150);
-  --color-paper-2: oklch(97.4% 0.006 170);
-  --color-paper-3: oklch(93.2% 0.01 175);
-  --color-surface: oklch(99.6% 0.002 170);
-  --color-ink: oklch(23.5% 0.022 200);
-  --color-ink-2: oklch(37% 0.02 200);
-  --color-muted: oklch(48.5% 0.016 200);
-  --color-faint: oklch(66% 0.012 200);
-  --color-rule: oklch(87.5% 0.01 190);
-  --color-rule-soft: oklch(92.5% 0.008 185);
+  /* 站牌風格：暖白紙面、深青黑墨色 */
+  --color-paper: oklch(94.6% 0.014 85);
+  --color-paper-2: oklch(97% 0.01 85);
+  --color-paper-3: oklch(92.4% 0.014 85);
+  --color-surface: oklch(98.9% 0.006 85);
+  --color-ink: oklch(22% 0.03 195);
+  --color-ink-2: oklch(36% 0.025 195);
+  --color-muted: oklch(47% 0.02 195);
+  --color-faint: oklch(64% 0.015 195);
+  --color-rule: oklch(84% 0.014 85);
+  --color-rule-soft: oklch(90.5% 0.012 85);
+  --color-sign: oklch(24% 0.035 192);
+  --color-sign-2: oklch(31% 0.04 190);
+  --color-board: oklch(19% 0.025 200);
+  --color-board-line: oklch(30% 0.02 200);
+  --color-route: oklch(78% 0.012 85);
   --color-on-ink: oklch(97.5% 0.005 180);
   --color-on-ink-muted: oklch(78% 0.012 190);
   --color-track-on-ink: oklch(36% 0.02 200);
@@ -43,7 +49,7 @@
   --color-scrim: oklch(22% 0.03 200 / 0.38);
   --color-glass: oklch(99.6% 0.002 170 / 0.88);
 
-  --shadow-float: 0 1px 2px oklch(22% 0.03 200 / 0.06), 0 16px 40px -12px oklch(22% 0.03 200 / 0.28);
+  --shadow-float: 0 0 0 1px oklch(22% 0.03 195 / 0.12), 0 2px 0 oklch(22% 0.03 195 / 0.06), 0 22px 48px -18px oklch(22% 0.03 195 / 0.42);
   --shadow-pop: 0 1px 2px oklch(22% 0.03 200 / 0.08), 0 12px 28px -8px oklch(22% 0.03 200 / 0.24);
   --shadow-raise: 0 1px 2px oklch(22% 0.03 200 / 0.1), 0 2px 6px -2px oklch(22% 0.03 200 / 0.12);
   --shadow-pin: 0 2px 6px oklch(22% 0.03 200 / 0.32);
@@ -52,9 +58,10 @@
   --font-display: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", ui-sans-serif, system-ui, sans-serif;
   --font-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", ui-sans-serif, system-ui, sans-serif;
   --font-outlier: var(--font-body);
-  --display-weight: 700;
+  --display-weight: 900;
+  --rule-strong: 2px;
 
-  --radius-panel: 20px; --radius-card: 12px; --radius-control: 10px; --radius-inner: 8px; --radius-pill: 999px;
+  --radius-panel: 14px; --radius-card: 8px; --radius-control: 6px; --radius-inner: 4px; --radius-badge: 10px; --radius-pill: 999px;
   --rule-hair: 1px; --shadow-card: none;
   --tracking-display: 0;
 }

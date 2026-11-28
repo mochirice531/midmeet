@@ -258,12 +258,15 @@ function showResult({ refit = true } = {}) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.setAttribute('aria-pressed', String(i === r.chosen));
+    const rk = document.createElement('b');
+    rk.className = 'rk';
+    rk.textContent = String(i + 1);
     const strong = document.createElement('strong');
-    strong.textContent = `${i + 1} ${cand.name}`;
+    strong.textContent = cand.name;
     strong.title = cand.name;
     const small = document.createElement('small');
     small.textContent = r.mode === 'efficient' ? `合計 ${formatDuration(cand.sumS)}` : `最久 ${formatDuration(cand.maxS)}`;
-    btn.append(strong, small);
+    btn.append(rk, strong, small);
     btn.addEventListener('click', () => chooseCandidate(i));
     li.append(btn);
     return li;
