@@ -1,7 +1,7 @@
 // 聚點 MidMeet 主程式：狀態與畫面串接
 import * as M from './map.js';
 import { searchPlace, reversePlace } from './geocode.js';
-import { computeMidpoint, CATEGORIES } from './midpoint.js';
+import { computeMidpoint, rankCandidates, CATEGORIES } from './midpoint.js';
 import { fetchPois, TYPE_LABELS, setPoiCache } from './poi.js';
 import { fetchTable, fetchRoute } from './routing.js';
 import { isConfigured } from './firebase.js';
@@ -609,6 +609,69 @@ function render() {
   els.btnAdd.disabled = n >= MAX_PARTICIPANTS && !state.adding;
   els.btnFind.disabled = state.busy || n < MIN_PARTICIPANTS;
   els.btnFind.title = n < MIN_PARTICIPANTS ? `至少需要 ${MIN_PARTICIPANTS} 位參與者` : '';
+  renderOptions();
+}
+
+// ---------- 交通方式／排序／地點類型 ----------
+const optEls = {
+  profile: $('seg-profile'),
+  mode: $('seg-mode'),
+  category: $('chips-category'),
+};
+
+function renderOptions() {
+  for (const b of optEls.profile.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === state.profile));
+  for (const b of optEls.mode.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === state.mode));
+  for (const b of optEls.category.querySelectorAll('button')) b.setAttribute('aria-pressed', String(state.categories.includes(b.dataset.v)));
+}
+
+/** 已經有結果（或正在算）時，設定改變就重新計算 */
+function recomputeIfNeeded() {
+  if (!state.result && !state.busy) return;
+  if (state.busy) invalidateResult();
+  onFind();
+}
+
+function setProfile(v) {
+  if (v === state.profile) return;
+  state.profile = v;
+  setDirty(true);
+  renderOptions();
+  recomputeIfNeeded();
+}
+
+function setMode(v) {
+  if (v === state.mode) return;
+  state.mode = v;
+  setDirty(true);
+  renderOptions();
+  const r = state.result;
+  if (r?.scored?.length && !state.busy) {
+    // 不用連網：用已算好的全部候選點分數重新排序
+    r.mode = v;
+    r.top = rankCandidates(r.scored, v);
+    r.chosen = 0;
+    r.routeCache = {};
+    showResult({ refit: false });
+  } else {
+    recomputeIfNeeded(); // 從雲端開啟的聚會只存了前 3 名，需要重算
+  }
+}
+
+function toggleCategory(v) {
+  const has = state.categories.includes(v);
+  if (has && state.categories.length === 1) { toast('至少要選一種地點類型'); return; }
+  state.categories = has ? state.categories.filter((c) => c !== v) : CATEGORIES.filter((c) => c === v || state.categories.includes(c));
+  setDirty(true);
+  renderOptions();
+  recomputeIfNeeded();
+}
+
+for (const [el, fn] of [[optEls.profile, setProfile], [optEls.mode, setMode], [optEls.category, toggleCategory]]) {
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-v]');
+    if (b) fn(b.dataset.v);
+  });
 }
 
 export function setStatus(msg, { error = false } = {}) {

@@ -102,6 +102,32 @@
         </div>
         <ul id="participant-list" class="participant-list"></ul>
 
+        <div class="options">
+          <div class="opt-row">
+            <span class="opt-label" id="lbl-profile">交通</span>
+            <div class="seg" id="seg-profile" role="group" aria-labelledby="lbl-profile">
+              <button type="button" data-v="driving" aria-pressed="true">開車</button>
+              <button type="button" data-v="cycling" aria-pressed="false">自行車</button>
+              <button type="button" data-v="foot" aria-pressed="false">步行</button>
+            </div>
+          </div>
+          <div class="opt-row">
+            <span class="opt-label" id="lbl-mode">排序</span>
+            <div class="seg" id="seg-mode" role="group" aria-labelledby="lbl-mode">
+              <button type="button" data-v="fair" aria-pressed="true" title="讓花最久的那個人時間最短">公平</button>
+              <button type="button" data-v="efficient" aria-pressed="false" title="讓所有人的時間加起來最短">效率</button>
+            </div>
+          </div>
+          <div class="opt-row">
+            <span class="opt-label" id="lbl-category">地點</span>
+            <div class="chips" id="chips-category" role="group" aria-labelledby="lbl-category">
+              <button type="button" data-v="station" aria-pressed="true">車站</button>
+              <button type="button" data-v="cafe" aria-pressed="true">咖啡廳</button>
+              <button type="button" data-v="restaurant" aria-pressed="true">餐廳</button>
+            </div>
+          </div>
+        </div>
+
         <div class="panel-actions">
           <button type="button" id="btn-add" class="btn-add">
             <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>

@@ -11,11 +11,28 @@ const ROUTE_TIMEOUT_MS = 15000;
 const base = (profile) => BASES[profile] ?? BASES.driving;
 const lngLat = (p) => `${p.lng.toFixed(6)},${p.lat.toFixed(6)}`;
 
+const RETRY_MS = [1000, 2500]; // 429／503（請求太頻繁、暫時忙碌）時的重試間隔
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 async function getJson(url, timeoutMs) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await getJsonOnce(url, timeoutMs);
+    } catch (err) {
+      if (!err.retryable || attempt >= RETRY_MS.length) throw err;
+      await sleep(RETRY_MS[attempt]);
+    }
+  }
+}
+
+async function getJsonOnce(url, timeoutMs) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
     const res = await fetch(url, { signal: ctrl.signal });
+    if (res.status === 429 || res.status === 503) {
+      throw Object.assign(new Error(res.status === 429 ? '請求太頻繁' : '服務暫時忙碌'), { retryable: true });
+    }
     const data = await res.json().catch(() => null);
     if (!res.ok || !data) throw new Error(data?.message || `HTTP ${res.status}`);
     if (data.code !== 'Ok') throw new Error(data.message || data.code);

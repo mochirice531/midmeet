@@ -135,6 +135,22 @@ a:hover { color: var(--primary-dark); }
 .icon-btn.remove { width: 32px; color: #94A3B8; }
 .icon-btn.remove:hover { color: var(--danger); }
 
+/* 交通方式／排序／地點類型 */
+.options { padding: 8px 20px 4px; display: flex; flex-direction: column; gap: 8px; }
+.opt-row { display: flex; align-items: center; gap: 12px; }
+.opt-label { width: 32px; flex: none; font-size: 13px; font-weight: 500; color: var(--muted); }
+.seg { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 4px; background: var(--line-soft); border-radius: 10px; }
+.seg button {
+  height: 34px; border: none; border-radius: 8px; background: transparent; color: var(--ink-2); font-size: 14px;
+}
+.seg button[aria-pressed="true"] { background: #fff; color: var(--primary); font-weight: 700; box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
+.chips { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button {
+  height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink-2); font-size: 14px;
+}
+.chips button[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+.chips button[aria-pressed="true"]::before { content: '✓ '; }
+
 .panel-actions { min-height: 64px; padding: 4px 20px 8px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .btn-add {
   height: 48px; padding: 0 12px 0 4px; border: none; background: transparent; color: var(--ink);
@@ -313,6 +329,7 @@ body.auth-pending .landing, body.auth-pending .app { visibility: hidden; }
   .participant { min-height: 56px; }
   .p-name { font-size: 17px; }
   .panel-actions { padding: 4px 16px 8px; }
+  .options { padding: 8px 16px 4px; }
   .result { padding: 16px; }
   .result-title h1 { font-size: 22px; }
   .result-body { flex-direction: column; align-items: stretch; }
