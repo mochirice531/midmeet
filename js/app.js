@@ -4,6 +4,7 @@ import { searchPlace, reversePlace } from './geocode.js';
 import { computeMidpoint, rankCandidates, CATEGORIES } from './midpoint.js';
 import { fetchPois, TYPE_LABELS, setPoiCache } from './poi.js';
 import { fetchTable, fetchRoute } from './routing.js';
+import { buildRailGraph, railMatrix, railRoute, describeRoute } from './rail.js';
 import { isConfigured } from './firebase.js';
 import { watchAuth, signInWithGoogle, signOutUser } from './auth.js';
 import { ensureUserProfile, saveMeetup, listMeetups, deleteMeetup, firestorePoiCache } from './db.js';
@@ -55,6 +56,7 @@ const els = {
   resultApprox: $('result-approx'),
   rankList: $('rank-list'),
   timeBars: $('time-bars'),
+  resultNote: $('result-note'),
   status: $('status'),
   toast: $('toast'),
   meetupName: $('meetup-name'),
@@ -172,7 +174,7 @@ async function onFind() {
     const result = await computeMidpoint(
       participants,
       { profile: state.profile, mode: state.mode, categories: state.categories },
-      { fetchPois, fetchTable, onProgress: (msg) => { if (token === resultToken) setStatus(msg); } },
+      { fetchPois, fetchTable: tableFor, onProgress: (msg) => { if (token === resultToken) setStatus(msg); } },
     );
     if (token !== resultToken) return;
     if (!result.top.length) throw new Error('找不到所有人都到得了的地點');
@@ -211,6 +213,10 @@ function showResult({ refit = true } = {}) {
   const c = r.top[r.chosen];
   els.result.hidden = false;
   els.resultApprox.hidden = !r.approx;
+  els.resultNote.hidden = r.profile !== 'rail';
+  els.resultNote.textContent = r.profile === 'rail'
+    ? '軌道時間為簡化估算：步行＋平均候車＋站間行駛＋轉乘，未依實際班次，也不含公車接駁。滑過名字可看路線。資料來源：交通部 TDX 運輸資料流通服務。'
+    : '';
 
   // 地點名稱與地址（地址非同步補上）
   const typeLabel = TYPE_LABELS[c.type] ?? '';
@@ -285,19 +291,48 @@ async function loadRoutes(r) {
   r.routeCache ??= {};
   r.routeCache[idx] ??= mapLimit(participants, 2, async (p) => {
     const straight = { color: p.color, coords: [[p.lat, p.lng], [c.lat, c.lng]], approx: true };
-    if (r.approx) return straight; // 路線服務稍早就失敗，直接畫直線
+    if (r.profile === 'rail' && !r.approx) {
+      // 軌道：步行段畫虛線、乘車段畫實線（站與站之間以直線連接）
+      const route = railRoute(await getRailGraph(), p, c);
+      return {
+        segments: route.legs.map((l) => ({ color: p.color, coords: l.coords, approx: l.kind === 'walk' })),
+        desc: describeRoute(route),
+      };
+    }
+    if (r.approx) return { segments: [straight] }; // 路線服務稍早就失敗，直接畫直線
     try {
       const route = await fetchRoute(p, c, r.profile);
-      return { color: p.color, coords: route.coords, approx: false };
+      return { segments: [{ color: p.color, coords: route.coords, approx: false }] };
     } catch {
-      return straight;
+      return { segments: [straight], failed: true };
     }
   });
   M.clearRoutes();
   const routes = await r.routeCache[idx];
   if (state.result !== r || r.chosen !== idx) return; // 期間換了地點或結果已作廢
-  M.drawRoutes(routes);
-  if (routes.some((x) => x.approx) && !r.approx) setStatus('部分路線無法取得，以虛線直線表示。');
+  M.drawRoutes(routes.flatMap((x) => x.segments));
+  // 軌道路線摘要放在時間橫條的名字提示上
+  routes.forEach((x, i) => {
+    const nameEl = els.timeBars.children[i * 3];
+    if (nameEl && x.desc) nameEl.title = `${state.participants[i]?.label ?? ''}：${x.desc}`;
+  });
+  if (routes.some((x) => x.failed)) setStatus('部分路線無法取得，以虛線直線表示。');
+}
+
+// ---------- 軌道資料（只在選「軌道」時才下載） ----------
+let railGraphPromise = null;
+function getRailGraph() {
+  railGraphPromise ??= fetch('data/rail.json')
+    .then((res) => { if (!res.ok) throw new Error(`軌道資料載入失敗（${res.status}）`); return res.json(); })
+    .then(buildRailGraph)
+    .catch((err) => { railGraphPromise = null; throw err; });
+  return railGraphPromise;
+}
+
+/** 交通時間矩陣：軌道在瀏覽器內計算，其餘交給 OSRM */
+async function tableFor(participants, candidates, profile) {
+  if (profile === 'rail') return railMatrix(await getRailGraph(), participants, candidates);
+  return fetchTable(participants, candidates, profile);
 }
 
 // ---------- 儲存聚會 ----------

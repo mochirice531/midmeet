@@ -44,7 +44,7 @@
 
 ## Firestore 資料結構
 - `users/{uid}`：displayName, email, photoURL, createdAt
-- `users/{uid}/meetups/{id}`：name, profile(driving/cycling/foot), mode(fair/efficient), category[], participants[{id,label,lat,lng,address,color,source}], result{centroid,radiusM,top[{name,type,lat,lng,osmId,times[],distances[],maxS,sumS}],chosen,computedAt}, aiNote, createdAt, updatedAt
+- `users/{uid}/meetups/{id}`：name, profile(driving/cycling/foot/rail), mode(fair/efficient), category[], participants[{id,label,lat,lng,address,color,source}], result{centroid,radiusM,top[{name,type,lat,lng,osmId,times[],distances[],maxS,sumS}],chosen,computedAt}, aiNote, createdAt, updatedAt
 - `poiCache/{key}`：pois[], fetchedAt（key = 中心取到小數第 3 位 + 半徑 + 類型）
 - 規則：users 底下只有本人可讀寫；participants 上限 10；poiCache 登入者可讀寫。
 

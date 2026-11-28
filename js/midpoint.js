@@ -9,7 +9,7 @@ export const TOP_N = 3;
 export const CATEGORIES = ['station', 'cafe', 'restaurant'];
 
 // 直線估算用：平均速度（公尺/秒）與繞路係數
-export const SPEED_MPS = { driving: 35 / 3.6, cycling: 15 / 3.6, foot: 4.5 / 3.6 };
+export const SPEED_MPS = { driving: 35 / 3.6, cycling: 15 / 3.6, foot: 4.5 / 3.6, rail: 25 / 3.6 };
 export const DETOUR_FACTOR = 1.3;
 
 /** 所有點經緯度的平均 */

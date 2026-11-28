@@ -216,6 +216,7 @@ a:hover { color: var(--primary-dark); }
 .time-bars .tb-fill { display: block; height: 6px; border-radius: 3px; }
 .time-bars .tb-val { text-align: right; white-space: nowrap; }
 .time-bars .tb-val.max { font-weight: 700; }
+.result-note { margin: 0; font-size: 12px; line-height: 1.6; color: var(--muted); }
 .btn-share {
   height: 52px; padding: 0 26px; border: none; border-radius: 12px; background: var(--share); color: #fff;
   font-size: 16px; font-weight: 500; flex: none;
