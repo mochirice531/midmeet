@@ -55,6 +55,8 @@ const els = {
   resultApprox: $('result-approx'),
   rankList: $('rank-list'),
   timeBars: $('time-bars'),
+  calc: $('calc'),
+  calcMsg: $('calc-msg'),
   resultNote: $('result-note'),
   status: $('status'),
   toast: $('toast'),
@@ -121,7 +123,7 @@ async function fillAddress(p) {
   try {
     const place = await reversePlace(lat, lng);
     if (!place || p.lat !== lat || p.lng !== lng || !state.participants.includes(p)) return;
-    p.address = place.name && place.area && !place.name.includes(place.area) ? `${place.name} · ${place.area}` : (place.name || place.area || p.address);
+    p.address = place.name && place.area && !place.name.includes(place.area) ? `${place.name}（${place.area}）` : (place.name || place.area || p.address);
     setDirty(true);
     render();
   } catch { /* 查不到就保留座標文字 */ }
@@ -151,7 +153,7 @@ function participantsChanged({ keepResult = false } = {}) {
 // ---------- 找中間點 ----------
 function invalidateResult() {
   resultToken++;
-  if (state.busy) { state.busy = false; setStatus(''); }
+  if (state.busy) { setBusy(false); setStatus(''); }
   if (!state.result) return;
   state.result = null;
   M.clearResult();
@@ -165,15 +167,14 @@ async function onFind() {
   setAdding(false);
   invalidateResult();
   const token = resultToken;
-  state.busy = true;
+  setBusy(true);
   render();
-  els.btnFind.textContent = '計算中…';
-  setStatus('準備中…');
+  setStatus('');
   try {
     const result = await computeMidpoint(
       participants,
       { profile: state.profile, mode: state.mode, categories: state.categories },
-      { fetchPois, fetchTable: tableFor, onProgress: (msg) => { if (token === resultToken) setStatus(msg); } },
+      { fetchPois, fetchTable: tableFor, onProgress: (msg) => { if (token === resultToken) els.calcMsg.textContent = msg; } },
     );
     if (token !== resultToken) return;
     if (!result.top.length) throw new Error('找不到所有人都到得了的地點');
@@ -184,10 +185,33 @@ async function onFind() {
   } catch (err) {
     if (token === resultToken) setStatus(`找中間點失敗：${err.message}`, { error: true });
   } finally {
-    if (token === resultToken) state.busy = false;
-    els.btnFind.textContent = '找中間點';
+    if (token === resultToken) setBusy(false);
     render();
   }
+}
+
+/** 計算中狀態：按鈕轉圈、卡片內動畫、地圖上往中心匯聚的線 */
+function setBusy(on) {
+  state.busy = on;
+  els.calc.hidden = !on;
+  els.btnFind.classList.toggle('is-busy', on);
+  els.btnFind.textContent = on ? '計算中…' : '找中間點';
+  els.btnFind.setAttribute('aria-busy', String(on));
+  if (on) {
+    els.calcMsg.textContent = '準備中…';
+    M.showPending(state.participants);
+    M.fitPoints(state.participants);
+  } else {
+    M.clearPending();
+  }
+}
+
+function setPlace(name, detail) {
+  const strong = document.createElement('strong');
+  strong.textContent = name;
+  const span = document.createElement('span');
+  span.textContent = detail;
+  els.resultPlace.replaceChildren(strong, span);
 }
 
 function chooseCandidate(i) {
@@ -219,12 +243,12 @@ function showResult({ refit = true } = {}) {
 
   // 地點名稱與地址（地址非同步補上）
   const typeLabel = TYPE_LABELS[c.type] ?? '';
-  els.resultPlace.textContent = `${c.name} · ${c.address || typeLabel}`;
+  setPlace(c.name, c.address || typeLabel);
   if (!c.address) {
     reversePlace(c.lat, c.lng).then((pl) => {
       if (!pl?.area) return;
       c.address = pl.area;
-      if (state.result === r && r.top[r.chosen] === c) els.resultPlace.textContent = `${c.name} · ${c.address}`;
+      if (state.result === r && r.top[r.chosen] === c) setPlace(c.name, c.address);
     }).catch(() => {});
   }
 
@@ -389,13 +413,12 @@ async function onSave() {
 function clearPlan() {
   setAdding(false);
   resultToken++;
-  state.busy = false;
+  setBusy(false);
   for (const p of state.participants) M.removeParticipant(p.id);
   state.participants = [];
   state.result = null;
   M.clearResult();
   els.result.hidden = true;
-  els.btnFind.textContent = '找中間點';
   setStatus('');
 }
 

@@ -5,3 +5,4 @@ desktop.ini
 .claude/settings.local.json
 .env
 .env.*
+.hallmark/

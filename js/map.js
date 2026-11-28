@@ -8,6 +8,7 @@ let map;
 const participantMarkers = new Map(); // id -> L.Marker
 let resultLayer = null;
 let routeLayer = null;
+let pendingLayer = null;
 
 export function initMap(el) {
   map = L.map(el, { zoomControl: false, attributionControl: false }).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
@@ -118,7 +119,7 @@ export function showResult({ centroid, radiusM, top, chosen, onChoose }) {
   L.marker([c.lat, c.lng], {
     icon: L.divIcon({
       className: '',
-      html: `<div class="mid-label"><span>中間點 · ${escapeHtml(c.name)}</span><svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true"><path d="M0 0h20L10 14z" fill="#0F766E"/></svg></div>`,
+      html: `<div class="mid-label"><span><small>中間點</small>${escapeHtml(c.name)}</span><svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true"><path d="M0 0h20L10 14z" fill="currentColor"/></svg></div>`,
       iconSize: [0, 0],
       iconAnchor: [0, 0],
     }),
@@ -132,6 +133,34 @@ export function clearResult() {
   resultLayer?.remove();
   resultLayer = null;
   clearRoutes();
+  clearPending();
+}
+
+/**
+ * 計算中的動畫：每位參與者以自己的顏色畫一條流向中心的虛線，中心有擴散的圓
+ * @param {Array<{lat:number,lng:number,color:string}>} participants
+ */
+export function showPending(participants) {
+  clearPending();
+  if (!participants.length) return;
+  const lat = participants.reduce((s, p) => s + p.lat, 0) / participants.length;
+  const lng = participants.reduce((s, p) => s + p.lng, 0) / participants.length;
+  pendingLayer = L.layerGroup().addTo(map);
+  for (const p of participants) {
+    L.polyline([[p.lat, p.lng], [lat, lng]], {
+      color: p.color, weight: 4, opacity: 0.85, lineCap: 'round', className: 'pending-line', interactive: false,
+    }).addTo(pendingLayer);
+  }
+  L.marker([lat, lng], {
+    icon: L.divIcon({ className: '', html: '<span class="pending-core"><i></i><i></i><i></i><b></b></span>', iconSize: [18, 18], iconAnchor: [9, 9] }),
+    interactive: false,
+    keyboard: false,
+  }).addTo(pendingLayer);
+}
+
+export function clearPending() {
+  pendingLayer?.remove();
+  pendingLayer = null;
 }
 
 /**
