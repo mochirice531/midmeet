@@ -37,7 +37,7 @@ const clean = (v) => JSON.parse(JSON.stringify(v));
  * 新增或更新聚會
  * @param {string} uid
  * @param {string|null} id  null 表示新增
- * @param {{name,profile,mode,category,participants,result,aiNote}} data
+ * @param {{name,profile,mode,category,participants,result}} data
  * @returns {Promise<string>} 聚會 id
  */
 export async function saveMeetup(uid, id, data) {
@@ -49,7 +49,6 @@ export async function saveMeetup(uid, id, data) {
     category: clean(data.category),
     participants: clean(data.participants),
     result: data.result ? clean(data.result) : null,
-    aiNote: data.aiNote ?? null,
     updatedAt: serverTimestamp(),
   };
   if (id) {

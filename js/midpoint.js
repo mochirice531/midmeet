@@ -1,5 +1,5 @@
 // 中間點演算法（純函式，不碰 DOM、不直接連網；網路呼叫由 computeMidpoint 的 deps 注入）
-// AI 不參與任何距離、時間計算。
+// 距離與時間全部由圖資服務或本檔的估算計算。
 
 export const SEARCH_RADII = [1500, 3000, 6000]; // 公尺，依序擴大
 export const MIN_CANDIDATES = 5;

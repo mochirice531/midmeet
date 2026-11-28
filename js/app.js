@@ -35,7 +35,6 @@ const state = {
   result: null, // computeMidpoint 的結果 + chosen
   user: null, // Firebase 使用者；本機試用模式為 null
   meetupId: null, // 目前開啟的聚會（尚未儲存為 null）
-  aiNote: null,
   dirty: false, // 是否有未儲存的變更
 };
 let resultToken = 0; // 參與者變動後讓進行中的計算／路線作廢
@@ -374,7 +373,6 @@ async function onSave() {
       category: state.categories,
       participants: state.participants,
       result: serializeResult(),
-      aiNote: state.aiNote,
     });
     setDirty(false);
     toast(`已儲存「${name}」`);
@@ -405,7 +403,6 @@ function clearPlan() {
 function applyMeetup(m) {
   clearPlan();
   state.meetupId = m?.id ?? null;
-  state.aiNote = m?.aiNote ?? null;
   els.meetupName.value = m?.name ?? '';
   state.profile = m?.profile ?? 'driving';
   state.mode = m?.mode ?? 'fair';

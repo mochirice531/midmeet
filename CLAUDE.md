@@ -10,9 +10,10 @@
 - 純前端靜態網頁，部署在 **GitHub Pages**。不要用任何需要建置伺服器的框架；可以用原生 ES Modules，不使用打包工具。
 - 登入：**Firebase Authentication**（Google 登入）。
 - 資料：**Cloud Firestore**，並寫安全規則（`firestore.rules`）。
-- AI：**Firebase AI Logic + Gemini Developer API**，從前端呼叫。
 - Firebase 必須維持在免費 **Spark 方案**：**不可使用 Cloud Functions**、不可用需要付費的服務。
 - 不用 Google Maps Platform（需付費）。
+
+> 已決定不做 AI 功能（不使用 Firebase AI Logic / Gemini）。
 
 ## 技術選型
 | 用途 | 技術 |
@@ -21,7 +22,6 @@
 | 地名轉座標 | Nominatim（全站每秒最多 1 次；禁止邊打字邊查，只在按「搜尋」時查；結果要快取） |
 | 候選碰面地點 | Overpass API（只在按「找中間點」時查一次；結果快取到 Firestore `poiCache`） |
 | 交通時間矩陣、路線 | OSRM 公開服務（FOSSGIS `routing.openstreetmap.de`）；失敗時退回直線距離並標示「概略」 |
-| AI | Firebase AI Logic（Gemini Flash 系列），回傳 JSON 用 `responseMimeType` + `responseSchema` |
 | 軌道運輸（簡化版） | 交通部 TDX：由本機腳本 `tools/fetch-rail.js` 用使用者自己的金鑰（存在不 commit 的 `.env`）抓取車站、站間行駛時間、班距，輸出靜態 `data/rail.json` 隨網站部署；前端在瀏覽器內計算。**前端絕不呼叫 TDX、不放 Client Secret**。畫面需標示資料來源（政府資料開放授權） |
 
 ### 軌道運輸簡化版（profile = `rail`）
@@ -40,11 +40,9 @@
    - 取前 3 名。
 5. 對選定地點，每位參與者各呼叫一次 OSRM `route`（`overview=full&geometries=geojson`），用該人的顏色畫線。
 
-**AI 不參與任何距離、時間計算。** AI 只做：(a) 把一句話解析成參與者清單（使用者勾選確認後才加入地圖）；(b) 根據系統算好的數字寫 3–5 句推薦說明（只能引用給它的數字，使用者可編輯／採用／放棄）。
-
 ## Firestore 資料結構
 - `users/{uid}`：displayName, email, photoURL, createdAt
-- `users/{uid}/meetups/{id}`：name, profile(driving/cycling/foot/rail), mode(fair/efficient), category[], participants[{id,label,lat,lng,address,color,source}], result{centroid,radiusM,top[{name,type,lat,lng,osmId,times[],distances[],maxS,sumS}],chosen,computedAt}, aiNote, createdAt, updatedAt
+- `users/{uid}/meetups/{id}`：name, profile(driving/cycling/foot/rail), mode(fair/efficient), category[], participants[{id,label,lat,lng,address,color,source}], result{centroid,radiusM,top[{name,type,lat,lng,osmId,times[],distances[],maxS,sumS}],chosen,computedAt}, createdAt, updatedAt（舊資料可能有 aiNote: null，規則仍允許，程式不再寫入）
 - `poiCache/{key}`：pois[], fetchedAt（key = 中心取到小數第 3 位 + 半徑 + 類型）
 - 規則：users 底下只有本人可讀寫；participants 上限 10；poiCache 登入者可讀寫。
 
@@ -54,7 +52,7 @@ index.html          # 主畫面（地圖 + 右側浮動卡片，見 docs/ui）
 css/style.css
 js/firebase-config.js   # 使用者自行貼上 Firebase 設定
 js/auth.js  js/db.js  js/map.js  js/geocode.js  js/poi.js
-js/routing.js  js/midpoint.js  js/ai.js  js/app.js
+js/routing.js  js/midpoint.js  js/rail.js  js/app.js
 firestore.rules
 tests/midpoint.test.html   # 瀏覽器開啟即可跑的測試，或用 node --test
 docs/
@@ -68,11 +66,11 @@ docs/
 
 ## 開發里程碑
 1. **MVP（12/04 前）**：地圖標點、搜尋、找中間點、前 3 名與路線、Google 登入、Firestore 存取、部署 GitHub Pages。
-2. **V1（12/11 前）**：AI 一句話輸入、AI 推薦說明、公平/效率與交通方式切換（含軌道運輸簡化版）、錯誤處理、測試紀錄。
+2. **V1（12/11 前）**：公平/效率與交通方式切換（含軌道運輸簡化版）、錯誤處理、測試紀錄。
 3. **V2（有空再做）**：分享唯讀連結、開啟 Google 地圖導航、軌道運輸時刻表版（依出發時間查實際班次）。
 
 ## 工作方式
 - 一次只做一個里程碑的一小步，做完先讓我在瀏覽器測試再繼續。
 - 每完成一個功能就 git commit，訊息用中文簡述。
-- 需要我在 Firebase 主控台手動設定的事（開 Google 登入、建 Firestore、開 AI Logic、加授權網域）請列成步驟清單告訴我，不要假設已完成。
+- 需要我在 Firebase 主控台手動設定的事（開 Google 登入、建 Firestore、加授權網域）請列成步驟清單告訴我，不要假設已完成。
 - 不要把任何金鑰以外的機密寫進程式；Firebase 前端設定值可以公開，安全靠 `firestore.rules`。
