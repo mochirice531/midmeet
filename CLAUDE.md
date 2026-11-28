@@ -18,7 +18,7 @@
 ## 技術選型
 | 用途 | 技術 |
 | --- | --- |
-| 地圖 | Leaflet 1.9 + Esri World Light Gray Canvas 淺灰底圖（不需金鑰；必須顯示「Powered by Esri」與資料來源含 © OpenStreetMap 貢獻者）。地名、地點、路線仍用下列 OSM 服務。CARTO 底圖現在需要 API key，不要用 |
+| 地圖 | Leaflet 1.9 + Esri World Light Gray Canvas 淺灰底圖（不需金鑰；必須顯示「Powered by Esri」與資料來源含 © OpenStreetMap 貢獻者）。地名、地點、路線仍用下列 OSM 服務。CARTO 底圖現在需要 API key，不要用。地圖以 `maxBounds` 限制在台灣附近（含離島），最小縮放 7 |
 | 地名轉座標 | Nominatim（全站每秒最多 1 次；禁止邊打字邊查，只在按「搜尋」時查；結果要快取） |
 | 候選碰面地點 | Overpass API（只在按「找中間點」時查一次；結果快取到 Firestore `poiCache`） |
 | 交通時間矩陣、路線 | OSRM 公開服務（FOSSGIS `routing.openstreetmap.de`）；失敗時退回直線距離並標示「概略」 |
@@ -30,7 +30,7 @@
 - 範圍：台鐵、高鐵、各都會區捷運與輕軌。
 - 集合點只推薦車站（不查 Overpass、隱藏地點類型）：`railMeetup` 替所有車站算每人時間與車資，取前 3 個彼此相隔 ≥ 800 公尺的車站。
 - 排序：**公平 = 比車資**（最高車資由低到高，同分比總車資、再比最久時間）；效率 = 總時間（同分比最久時間）。
-- 車資：`data/rail.json` 的 `fares`（每系統上三角矩陣，TDX ODFare）。全票：台鐵區間車（無則取最低車種）、高鐵標準車廂對號座、捷運／輕軌單程票。沿最快路線，同一系統連續搭乘算一段，跨系統分段相加，不含轉乘優惠。每人時間橫條下方顯示車資。
+- 車資：`data/rail.json` 的 `fares`（每系統上三角矩陣，TDX ODFare）。全票：台鐵未滿 50 公里取區間車、50 公里以上取自強號（依 ODFare 的 TravelDistance；無該車種則取最低價／其他自強級），高鐵標準車廂對號座、捷運／輕軌單程票。沿最快路線，同一系統連續搭乘算一段，跨系統分段相加，不含轉乘優惠。每人時間橫條下方顯示車資。
 - 計算邏輯寫成純函式並附單元測試。
 
 ## 中間點演算法（`js/midpoint.js`，純函式，要有單元測試）

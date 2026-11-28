@@ -14,7 +14,15 @@ let routeFocus = null;
 const ACCENT = '#D25353';
 
 export function initMap(el) {
-  map = L.map(el, { zoomControl: false, attributionControl: false }).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
+  // 地圖限制在台灣附近（含金門、馬祖、蘭嶼、綠島、澎湖），拖不出去、也不能縮到看見整個亞洲
+  const TAIWAN_BOUNDS = L.latLngBounds([21.3, 117.6], [26.9, 122.6]);
+  map = L.map(el, {
+    zoomControl: false,
+    attributionControl: false,
+    maxBounds: TAIWAN_BOUNDS,
+    maxBoundsViscosity: 1,
+    minZoom: 7,
+  }).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
 
   // 底圖：Esri World Light Gray Canvas 淺灰極簡圖磚（不需金鑰）；底色與地名分兩層
   // 地名搜尋、候選地點、路線仍使用 OpenStreetMap 的服務（Nominatim／Overpass／OSRM）

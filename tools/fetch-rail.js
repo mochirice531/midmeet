@@ -8,7 +8,7 @@
 //   - 路線（line）：同一路線上相鄰（或可直達）車站之間的乘車秒數
 //   - 候車：台鐵／高鐵依各站每日發車數估算平均班距；捷運依 Frequency 的班距；候車 = 班距 / 2
 //   - 轉乘：距離 400 公尺內的不同車站之間以步行連接
-//   - 車資：各系統起訖站全票（台鐵取區間車、高鐵取標準車廂對號座、捷運／輕軌取單程票），存成上三角矩陣
+//   - 車資：各系統起訖站全票（台鐵未滿 50 公里取區間車、50 公里以上取自強號，高鐵取標準車廂對號座、捷運／輕軌取單程票），存成上三角矩陣
 // 資料來源：交通部 TDX 運輸資料流通服務（政府資料開放授權條款－第 1 版）
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { Readable } from 'node:stream';
@@ -40,6 +40,7 @@ const TRANSFER_BASE_S = 120; // 轉乘固定加時（找路、上下樓）
 const WALK_MPS = 4.5 / 3.6;
 const DETOUR = 1.3;
 const REQUEST_GAP_MS = 1500;
+const TRA_EXPRESS_KM = 50; // 台鐵起訖站距離達此公里數，車資以自強號計
 const ESTIMATE_KMH = 20; // 沒有站間行駛時間的輕軌，以此平均時速估算
 
 // ---------- 讀 .env ----------
@@ -115,14 +116,15 @@ async function tdxStreamOD(token, path, onRecord) {
     raw.unshift(first);
     const text = first && first[0] === 0x1f && first[1] === 0x8b ? raw.pipe(createGunzip()) : raw;
     text.setEncoding('utf8');
-    const re = /"OriginStationID":"([^"]+)".*?"DestinationStationID":"([^"]+)"(?:.*?"TrainType":(\d+))?.*?"Fares":\[(.*?)\]/g;
+    // 每筆結尾必須是「]…}」才算完整（避免區塊邊界把 TravelDistance 切掉）
+    const re = /"OriginStationID":"([^"]+)".*?"DestinationStationID":"([^"]+)"(?:.*?"TrainType":(\d+))?.*?"Fares":\[(.*?)\](?:,"TravelDistance":([\d.]+))?[^{}\[\]]*\}/g;
     let buf = '';
     for await (const chunk of text) {
       buf += chunk;
       let m;
       let last = 0;
       re.lastIndex = 0;
-      while ((m = re.exec(buf))) { onRecord(m[1], m[2], m[3] == null ? null : Number(m[3]), m[4]); last = re.lastIndex; }
+      while ((m = re.exec(buf))) { onRecord(m[1], m[2], m[3] == null ? null : Number(m[3]), m[4], m[5] == null ? null : Number(m[5])); last = re.lastIndex; }
       buf = buf.slice(last);
     }
     return true;
@@ -163,24 +165,44 @@ async function fetchFares(token) {
   }
 
   console.log('▶ 台鐵車資（資料很大，串流讀取約需 1–3 分鐘）');
-  // 先記區間車（TrainType 6）；沒有區間車的起訖站再取各車種最低價
-  const local = new Map();
-  const other = new Map();
+  // 未滿 50 公里用區間車（TrainType 6）；50 公里以上用自強號（TrainType 3）
+  // 沒有該車種票價時：區間車改取最低價；自強號改取其他自強級（太魯閣 1、普悠瑪 2、自強 3000 型 11）最低價，再沒有就取最低價
+  // 同一對車站常有兩個方向（例如臺北→桃園的「順行」是繞島一圈 846 公里），只採用距離最短的那個方向
+  const byKey = new Map(); // k -> Map(里程 -> Map(車種 -> 最低價))
   let n = 0;
-  await tdxStreamOD(token, '/v3/Rail/TRA/ODFare', (o, d, type, faresText) => {
+  await tdxStreamOD(token, '/v3/Rail/TRA/ODFare', (o, d, type, faresText, dist) => {
     const a = idxOf('TRA', o);
     const b = idxOf('TRA', d);
     if (a < 0 || b < 0 || a === b) return;
     const price = priceOf(faresText, { ticket: 1, fareClass: 1 });
     if (!(price > 0)) return;
     const k = a < b ? `${a},${b}` : `${b},${a}`;
-    const target = type === 6 ? local : other;
-    if (!target.has(k) || price < target.get(k)) target.set(k, price);
-    if (++n % 200000 === 0) process.stdout.write(`  已讀 ${n} 筆
-`);
+    if (!byKey.has(k)) byKey.set(k, new Map());
+    const byDist = byKey.get(k);
+    const dk = dist ?? Infinity;
+    if (!byDist.has(dk)) byDist.set(dk, new Map());
+    const types = byDist.get(dk);
+    const t = type ?? -1;
+    if (!types.has(t) || price < types.get(t)) types.set(t, price);
+    if (++n % 200000 === 0) console.log(`  已讀 ${n} 筆`);
   });
-  for (const [k, p] of other) if (!local.has(k)) local.set(k, p);
-  fares.TRA = local;
+  const min = (arr) => (arr.length ? Math.min(...arr) : null);
+  fares.TRA = new Map();
+  let express = 0;
+  for (const [k, byDist] of byKey) {
+    const dist = Math.min(...byDist.keys());
+    const types = byDist.get(dist);
+    const all = min([...types.values()]);
+    let price;
+    if (Number.isFinite(dist) && dist >= TRA_EXPRESS_KM) {
+      price = types.get(3) ?? min([1, 2, 11].map((t) => types.get(t)).filter((v) => v != null)) ?? all;
+      express++;
+    } else {
+      price = types.get(6) ?? all;
+    }
+    fares.TRA.set(k, price);
+  }
+  console.log(`  台鐵：${express} 組起訖站 ≥ ${TRA_EXPRESS_KM} 公里，以自強號計`);
 
   for (const [op, opName] of Object.entries(METRO)) {
     console.log(`▶ ${opName}車資`);
@@ -396,7 +418,7 @@ async function main() {
         edges: [...l.edges].flatMap(([k, secs]) => [...k.split(',').map(Number), Math.round(l.agg === 'min' ? Math.min(...secs) : median(secs))]),
       })),
     transfers,
-    fareNote: '全票：台鐵區間車、高鐵標準車廂對號座、捷運／輕軌單程票；跨系統分段相加，不含轉乘優惠',
+    fareNote: '全票：台鐵未滿 50 公里區間車、50 公里以上自強號，高鐵標準車廂對號座、捷運／輕軌單程票；跨系統分段相加，不含轉乘優惠',
     fares: packFares(),
   };
   mkdirSync(dirname(OUT), { recursive: true });
