@@ -13,8 +13,61 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script type="module" src="js/app.js"></script>
 </head>
-<body>
-<div class="app">
+<body class="auth-pending">
+
+<!-- 首頁／登入（依 docs/ui/02-手機首頁登入） -->
+<section id="landing" class="landing" hidden>
+  <div class="landing-card">
+    <div class="brand">
+      <svg width="36" height="36" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="#0F766E"/><circle cx="16" cy="16" r="5" fill="#FFFFFF"/><circle cx="8" cy="10" r="2.5" fill="#99F6E4"/><circle cx="24" cy="10" r="2.5" fill="#99F6E4"/><circle cx="16" cy="25" r="2.5" fill="#99F6E4"/></svg>
+      <span class="brand-name">聚點</span>
+      <span class="brand-sub">MidMeet</span>
+    </div>
+
+    <div class="landing-art" aria-hidden="true">
+      <svg viewBox="0 0 342 240" preserveAspectRatio="xMidYMid slice">
+        <path d="M0 60 C 90 80, 200 40, 342 70" fill="none" stroke="#FFFFFF" stroke-width="10"/>
+        <path d="M40 240 L 170 120 L 342 20" fill="none" stroke="#FDE68A" stroke-width="8"/>
+        <circle cx="171" cy="120" r="44" fill="#0F766E" fill-opacity="0.1" stroke="#0F766E" stroke-dasharray="5 5" stroke-width="2"/>
+        <path d="M60 50 Q 110 80 171 120" fill="none" stroke="#1D4ED8" stroke-width="4" stroke-linecap="round"/>
+        <path d="M290 40 Q 230 90 171 120" fill="none" stroke="#C2410C" stroke-width="4" stroke-linecap="round"/>
+        <path d="M80 210 Q 120 160 171 120" fill="none" stroke="#7C3AED" stroke-width="4" stroke-linecap="round"/>
+        <path d="M300 200 Q 240 160 171 120" fill="none" stroke="#BE185D" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="60" cy="50" r="9" fill="#1D4ED8" stroke="#FFFFFF" stroke-width="3"/>
+        <circle cx="290" cy="40" r="9" fill="#C2410C" stroke="#FFFFFF" stroke-width="3"/>
+        <circle cx="80" cy="210" r="9" fill="#7C3AED" stroke="#FFFFFF" stroke-width="3"/>
+        <circle cx="300" cy="200" r="9" fill="#BE185D" stroke="#FFFFFF" stroke-width="3"/>
+        <circle cx="171" cy="120" r="14" fill="#0F766E" stroke="#FFFFFF" stroke-width="4"/>
+      </svg>
+    </div>
+
+    <div class="landing-copy">
+      <h1>大家各在一方，<br>交給聚點找中間。</h1>
+      <p>依每個人的實際交通時間，推薦對所有人最公平的碰面地點。</p>
+    </div>
+
+    <ol class="landing-steps">
+      <li><span>1</span>標出大家</li>
+      <li><span>2</span>找中間點</li>
+      <li><span>3</span>出發碰面</li>
+    </ol>
+
+    <div class="landing-actions">
+      <p id="landing-error" class="status error" role="alert" hidden></p>
+      <button type="button" id="btn-login" class="btn-google">
+        <span class="g-mark" aria-hidden="true">G</span>
+        以 Google 帳號登入
+      </button>
+      <div id="setup-notice" class="setup-notice" hidden>
+        尚未設定 Firebase：請在 <code>js/firebase-config.js</code> 貼上專案設定。
+        <button type="button" id="btn-local" class="link-btn">先以本機試用模式進入（不會儲存）</button>
+      </div>
+      <p class="landing-attr">地圖資料 © OpenStreetMap 貢獻者</p>
+    </div>
+  </div>
+</section>
+
+<div id="app" class="app" hidden>
 
   <header class="topbar">
     <div class="brand">
@@ -24,7 +77,16 @@
     </div>
     <div class="topbar-actions">
       <button type="button" id="btn-meetups" class="btn-outline">我的聚會</button>
-      <button type="button" id="btn-account" class="avatar-btn" aria-label="帳號選單">我</button>
+      <div class="account">
+        <button type="button" id="btn-account" class="avatar-btn" aria-label="帳號選單" aria-haspopup="menu" aria-expanded="false">我</button>
+        <div id="account-menu" class="account-menu" role="menu" hidden>
+          <div class="account-info">
+            <strong id="account-name"></strong>
+            <small id="account-email"></small>
+          </div>
+          <button type="button" id="btn-logout" role="menuitem">登出</button>
+        </div>
+      </div>
     </div>
   </header>
 

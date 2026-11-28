@@ -4,6 +4,9 @@ import { searchPlace, reversePlace } from './geocode.js';
 import { computeMidpoint, CATEGORIES } from './midpoint.js';
 import { fetchPois, TYPE_LABELS } from './poi.js';
 import { fetchTable, fetchRoute } from './routing.js';
+import { isConfigured } from './firebase.js';
+import { watchAuth, signInWithGoogle, signOutUser } from './auth.js';
+import { ensureUserProfile } from './db.js';
 
 // 參與者顏色（前 4 色依設計稿；light 用於深色底的時間橫條）
 export const COLORS = [
@@ -434,7 +437,99 @@ els.btnAddCancel.addEventListener('click', () => setAdding(false));
 els.searchForm.addEventListener('submit', onSearch);
 els.btnFind.addEventListener('click', onFind);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.adding) setAdding(false); });
-$('btn-meetups').addEventListener('click', () => toast('「我的聚會」會在登入功能完成後開放'));
-$('btn-account').addEventListener('click', () => toast('Google 登入會在下一階段加入'));
+$('btn-meetups').addEventListener('click', () => toast('「我的聚會」會在下一步加入'));
 
 render();
+
+// ---------- 登入 ----------
+const authEls = {
+  landing: $('landing'),
+  app: $('app'),
+  btnLogin: $('btn-login'),
+  loginError: $('landing-error'),
+  setupNotice: $('setup-notice'),
+  btnLocal: $('btn-local'),
+  btnAccount: $('btn-account'),
+  menu: $('account-menu'),
+  name: $('account-name'),
+  email: $('account-email'),
+  btnLogout: $('btn-logout'),
+};
+const isLocalhost = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+
+function showScreen(screen) {
+  document.body.classList.remove('auth-pending');
+  authEls.landing.hidden = screen !== 'landing';
+  authEls.app.hidden = screen !== 'app';
+  if (screen === 'app') M.refreshSize();
+}
+
+function renderAccount(user) {
+  const name = user?.displayName || user?.email || '本機試用';
+  authEls.name.textContent = name;
+  authEls.email.textContent = user?.email || '未登入，資料不會儲存';
+  authEls.btnLogout.textContent = user ? '登出' : '回到首頁';
+  authEls.btnAccount.setAttribute('aria-label', `帳號選單：${name}`);
+  authEls.btnAccount.replaceChildren();
+  if (user?.photoURL) {
+    const img = document.createElement('img');
+    img.src = user.photoURL;
+    img.alt = '';
+    img.referrerPolicy = 'no-referrer';
+    img.addEventListener('error', () => { authEls.btnAccount.textContent = initial(name); });
+    authEls.btnAccount.append(img);
+  } else {
+    authEls.btnAccount.textContent = user ? initial(name) : '試';
+  }
+}
+
+function setMenu(open) {
+  authEls.menu.hidden = !open;
+  authEls.btnAccount.setAttribute('aria-expanded', String(open));
+}
+
+function showLoginError(msg) {
+  authEls.loginError.hidden = !msg;
+  authEls.loginError.textContent = msg || '';
+}
+
+authEls.btnAccount.addEventListener('click', (e) => { e.stopPropagation(); setMenu(authEls.menu.hidden); });
+document.addEventListener('click', (e) => { if (!authEls.menu.hidden && !authEls.menu.contains(e.target)) setMenu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });
+
+authEls.btnLogin.addEventListener('click', async () => {
+  showLoginError('');
+  authEls.btnLogin.disabled = true;
+  try {
+    await signInWithGoogle(); // 成功後由 watchAuth 切換畫面
+  } catch (err) {
+    showLoginError(err.message);
+  } finally {
+    authEls.btnLogin.disabled = false;
+  }
+});
+
+authEls.btnLogout.addEventListener('click', async () => {
+  setMenu(false);
+  await signOutUser();
+  location.reload(); // 清掉畫面上的參與者與結果
+});
+
+if (!isConfigured) {
+  authEls.btnLogin.disabled = true;
+  authEls.setupNotice.hidden = false;
+  authEls.btnLocal.hidden = !isLocalhost; // 試用模式只開放在本機開發時使用
+  authEls.btnLocal.addEventListener('click', () => { renderAccount(null); showScreen('app'); });
+}
+
+watchAuth(async (user) => {
+  if (!user) { showScreen('landing'); return; }
+  renderAccount(user);
+  showScreen('app');
+  try {
+    await ensureUserProfile(user);
+  } catch (err) {
+    console.warn('建立使用者資料失敗：', err);
+    toast('無法寫入使用者資料，請確認 Firestore 已建立並貼上安全規則');
+  }
+});

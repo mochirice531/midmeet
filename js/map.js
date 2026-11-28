@@ -24,6 +24,11 @@ export function initMap(el) {
   return map;
 }
 
+/** 地圖容器從隱藏變成顯示後要重新計算大小 */
+export function refreshSize() {
+  requestAnimationFrame(() => map.invalidateSize());
+}
+
 export function onMapClick(cb) {
   map.on('click', (e) => cb({ lat: e.latlng.lat, lng: e.latlng.lng }));
 }

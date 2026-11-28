@@ -1,0 +1,71 @@
+rules_version = '2';
+
+// 聚點 MidMeet 的 Firestore 安全規則
+// - users/{uid} 與其下的 meetups：只有本人可讀寫
+// - 每個聚會最多 10 位參與者
+// - poiCache：登入者可讀寫（只能寫 pois / fetchedAt 兩個欄位）
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function validProfile(d) {
+      return d.keys().hasOnly(['displayName', 'email', 'photoURL', 'createdAt'])
+        && d.displayName is string && d.displayName.size() <= 200
+        && d.email is string && d.email.size() <= 320
+        && d.photoURL is string && d.photoURL.size() <= 2048;
+    }
+
+    function validMeetup(d) {
+      return d.keys().hasOnly(['name', 'profile', 'mode', 'category', 'participants', 'result', 'aiNote', 'createdAt', 'updatedAt'])
+        && d.name is string && d.name.size() >= 1 && d.name.size() <= 60
+        && d.profile in ['driving', 'cycling', 'foot']
+        && d.mode in ['fair', 'efficient']
+        && d.category is list && d.category.size() <= 5
+        && d.participants is list && d.participants.size() <= 10
+        && (!('aiNote' in d) || d.aiNote == null || (d.aiNote is string && d.aiNote.size() <= 2000))
+        && d.updatedAt == request.time;
+    }
+
+    match /users/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && validProfile(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update: if isOwner(uid)
+        && validProfile(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      match /meetups/{meetupId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && validMeetup(request.resource.data)
+          && request.resource.data.createdAt == request.time;
+        allow update: if isOwner(uid)
+          && validMeetup(request.resource.data)
+          && request.resource.data.createdAt == resource.data.createdAt;
+      }
+    }
+
+    match /poiCache/{key} {
+      allow read: if signedIn();
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['pois', 'fetchedAt'])
+        && request.resource.data.pois is list
+        && request.resource.data.pois.size() <= 3000
+        && request.resource.data.fetchedAt == request.time;
+      allow delete: if false;
+    }
+
+    // 其他路徑一律拒絕
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
