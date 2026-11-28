@@ -16,11 +16,17 @@ const ACCENT = '#D25353';
 export function initMap(el) {
   map = L.map(el, { zoomControl: false, attributionControl: false }).setView(DEFAULT_CENTER, DEFAULT_ZOOM);
 
-  // 底圖：CARTO Positron 淺灰極簡圖磚（資料同樣來自 OpenStreetMap；地名搜尋、地點與路線仍用 OSM 服務）
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 20,
-    subdomains: 'abcd',
-    attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 貢獻者 © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>',
+  // 底圖：Esri World Light Gray Canvas 淺灰極簡圖磚（不需金鑰）；底色與地名分兩層
+  // 地名搜尋、候選地點、路線仍使用 OpenStreetMap 的服務（Nominatim／Overpass／OSRM）
+  const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas';
+  L.tileLayer(`${ESRI}/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}`, {
+    maxNativeZoom: 16,
+    maxZoom: 19,
+    attribution: 'Powered by <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>｜底圖資料 Esri、HERE、Garmin、© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> 貢獻者',
+  }).addTo(map);
+  L.tileLayer(`${ESRI}/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}`, {
+    maxNativeZoom: 16,
+    maxZoom: 19,
   }).addTo(map);
 
   // 先加版權、再加縮放：左下角是由下往上插入，縮放鈕會排在左邊
