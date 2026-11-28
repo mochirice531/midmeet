@@ -1,5 +1,5 @@
 // rail.js 的測試案例（瀏覽器與 Node 共用）
-import { buildRailGraph, railMatrix, railRoute, describeRoute, walkSec, nearbyStations, bestStations, stationLabel } from '../js/rail.js';
+import { buildRailGraph, railMatrix, railRoute, describeRoute, walkSec, nearbyStations, stationLabel, fareBetween, railMeetup } from '../js/rail.js';
 
 function fail(msg) { throw new Error(msg); }
 const eq = (a, b, msg = '') => { if (a !== b) fail(`${msg} 預期 ${JSON.stringify(b)}，實際 ${JSON.stringify(a)}`); };
@@ -23,17 +23,48 @@ const DATA = {
     { id: 'L2', system: 'T', name: '二號線', wait: 300, waits: [3, 200], edges: [3, 4, 600, 4, 3, 600] },
   ],
   transfers: [2, 3, 60, 3, 2, 60],
+  // 上三角：AB AC AD AE BC BD BE CD CE DE（CD = 0 表示沒有資料）
+  fares: { T: { st: [0, 1, 2, 3, 4], m: [20, 30, 30, 50, 20, 25, 40, 0, 35, 30] } },
 };
 const G = buildRailGraph(DATA);
 const at = (lat, lng) => ({ lat, lng });
 
 export const cases = [
-  ['bestStations：公平模式挑最大時間最小的車站，相鄰車站只留一個', () => {
-    // A、E 兩人：D 最公平；C 緊鄰 D 被略過；其次是 B
-    const hubs = bestStations(G, [at(0, 0), at(0, 0.20)], { mode: 'fair', n: 2 });
-    eq(hubs.map((h) => h.name).join(','), 'D,B');
-    eq(hubs[0].label, 'D站');
-    ok(hubs[0].maxS <= hubs[1].maxS, '依 maxS 排序');
+  ['fareBetween：查上三角矩陣，順序不影響，沒有資料回傳 null', () => {
+    eq(fareBetween(G, 0, 4), 50);
+    eq(fareBetween(G, 4, 0), 50);
+    eq(fareBetween(G, 1, 3), 25);
+    eq(fareBetween(G, 2, 3), null);
+    eq(fareBetween(G, 2, 2), 0);
+  }],
+  ['railRoute：同一系統連續搭乘（含轉乘）算一段車資', () => {
+    // A → 一號線到 C → 轉乘 D → 二號線到 E：同系統，以 A→E 計 50 元
+    eq(railRoute(G, at(0, 0), at(0, 0.20)).fare, 50);
+    eq(railRoute(G, at(0, 0), at(0, 0.10)).fare, 30);
+  }],
+  ['railMatrix：附上每人到每個候選點的車資，步行可到為 0', () => {
+    const m = railMatrix(G, [at(0, 0)], [at(0, 0), at(0, 0.05)]);
+    eq(m.fares[0][0], 0);
+    eq(m.fares[0][1], 20);
+  }],
+  ['railMeetup：只推薦車站；公平比最高車資，同分比總車資再比時間；相鄰車站只留一個', () => {
+    const r = railMeetup(G, [at(0, 0), at(0, 0.20)], { mode: 'fair' });
+    eq(r.top.map((t) => t.name).join(','), 'D站,B站,E站');
+    ok(r.top.every((t) => t.type === 'station'));
+    eq(r.top[0].fares.join(','), '30,30');
+    eq(r.top[0].maxFare, 30);
+    eq(r.top[1].maxFare, 40);
+  }],
+  ['railMeetup：公平不選遠方只能走路到（免車資但很久）的車站', () => {
+    const far = buildRailGraph({ ...DATA, stations: [...DATA.stations, ['T', 'F', 0, 1.5]] });
+    const r = railMeetup(far, [at(0, 0), at(0, 0.20)], { mode: 'fair' });
+    ok(!r.top.some((t) => t.name === 'F站'), '不應推薦 F站');
+    eq(r.top[0].name, 'D站');
+  }],
+  ['railMeetup：效率依總時間', () => {
+    const r = railMeetup(G, [at(0, 0), at(0, 0.20)], { mode: 'efficient' });
+    eq(r.top[0].name, 'E站');
+    ok(r.top[0].sumS <= r.top[1].sumS);
   }],
   ['stationLabel：補「站」、高鐵加前綴', () => {
     eq(stationLabel({ system: 'TRA', name: '中壢' }), '中壢站');

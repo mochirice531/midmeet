@@ -1,7 +1,7 @@
 // midpoint.js 的測試案例：瀏覽器（midpoint.test.html）與 Node（midpoint.test.js）共用
 import {
   centroid, haversineM, selectCandidates, participantsAsCandidates, estimateMatrix,
-  scoreCandidates, rankCandidates, computeMidpoint, candidatesAroundHubs, MAX_COORDS, HUB_RADIUS_M,
+  scoreCandidates, rankCandidates, computeMidpoint, MAX_COORDS,
 } from '../js/midpoint.js';
 
 // ---------- 迷你 assert ----------
@@ -164,41 +164,6 @@ export const cases = [
     });
     ok(r.usedOrigins);
     eq(r.top.length, 3);
-  }],
-  ['candidatesAroundHubs：車站本身＋步行範圍內地點，標上最近車站，太遠的排除', () => {
-    const hubs = [{ label: '甲站', lat: 25, lng: 121 }, { label: '乙站', lat: 25.1, lng: 121 }];
-    const c = candidatesAroundHubs(hubs, [
-      [poi('近咖啡', 'cafe', 25.002, 121), poi('遠咖啡', 'cafe', 25.02, 121), poi('甲站本身', 'station', 25.0005, 121)],
-      [poi('乙餐廳', 'restaurant', 25.1, 121.003)],
-    ]);
-    deepEq(c.map((x) => x.name), ['甲站', '近咖啡', '乙站', '乙餐廳']);
-    eq(c[1].nearStation, '甲站');
-    ok(c[1].walkM > 200 && c[1].walkM < HUB_RADIUS_M * 1.3, '步行距離含繞路係數');
-    eq(c[0].walkM, 0);
-  }],
-  ['candidatesAroundHubs：沒勾車站類型就不放車站本身', () => {
-    const c = candidatesAroundHubs([{ label: '甲站', lat: 25, lng: 121 }], [[poi('近咖啡', 'cafe', 25.002, 121)]], { categories: ['cafe'] });
-    deepEq(c.map((x) => x.name), ['近咖啡']);
-  }],
-  ['computeMidpoint：有 findHubs 時只在車站附近找地點', async () => {
-    const centers = [];
-    const r = await computeMidpoint(P, { profile: 'rail' }, {
-      findHubs: async () => [{ label: '桃園站', lat: 24.989, lng: 121.314 }],
-      fetchPois: async (center, radius) => { centers.push([center.lat, radius]); return [poi('站前咖啡', 'cafe', 24.990, 121.314)]; },
-      fetchTable: async (ps, cs) => ({ durations: ps.map(() => cs.map((_, j) => 600 + j)), distances: null }),
-    });
-    deepEq(centers, [[24.989, HUB_RADIUS_M]]);
-    eq(r.radiusM, HUB_RADIUS_M);
-    deepEq(r.top.map((x) => x.name), ['桃園站', '站前咖啡']);
-  }],
-  ['computeMidpoint：findHubs 失敗時退回中心搜尋', async () => {
-    const r = await computeMidpoint(P, { profile: 'rail' }, {
-      findHubs: async () => { throw new Error('壞了'); },
-      fetchPois: async () => Array.from({ length: 5 }, (_, i) => poi(`店${i}`, 'cafe', 24.95 + i * 0.01, 121.2)),
-      fetchTable: async (ps, cs) => ({ durations: ps.map(() => cs.map(() => 100)), distances: null }),
-    });
-    eq(r.top.length, 3);
-    ok(r.warnings.some((w) => w.includes('車站計算失敗')));
   }],
   ['computeMidpoint：少於 2 人丟錯', async () => {
     await rejects(() => computeMidpoint(P.slice(0, 1), {}, { fetchPois: async () => [], fetchTable: async () => ({}) }));

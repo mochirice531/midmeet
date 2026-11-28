@@ -1,14 +1,16 @@
-// 軌道運輸簡化版：在瀏覽器內用 data/rail.json 計算時間（純函式，不連網、不碰 DOM）
+// 軌道運輸簡化版：在瀏覽器內用 data/rail.json 計算時間與車資（純函式，不連網、不碰 DOM）
 //
 // 時間 = 步行到車站 + 候車（班距一半）+ 站間行駛 + 轉乘步行 + 步行到目的地
+// 車資 = 沿最快路線，同一系統連續搭乘算一段（起站到迄站全票），跨系統各段相加
 // 不依出發時刻查實際班次；步行以直線距離 × 繞路係數 ÷ 步行速度估算。
-import { haversineM, SPEED_MPS, DETOUR_FACTOR, scoreCandidates, rankCandidates } from './midpoint.js';
+import { haversineM, SPEED_MPS, DETOUR_FACTOR, centroid, TOP_N } from './midpoint.js';
 
 export const ACCESS_RADIUS_M = 3000; // 出發地附近多遠內的車站可步行前往
 export const EGRESS_RADIUS_M = 2000; // 目的地附近多遠內的車站可步行抵達
 export const FALLBACK_NEAREST = 2; // 半徑內沒有車站時，改取最近的幾站
-export const HUB_COUNT = 3; // 軌道模式：在幾個最適合的車站附近找地點
-export const HUB_MIN_GAP_M = 800; // 挨在一起的車站（例如同一站的台鐵與捷運）只留一個
+export const STATION_MIN_GAP_M = 800; // 推薦車站彼此至少相隔多遠（同一站的台鐵、高鐵、捷運只留一個）
+export const FAIR_TIME_FACTOR = 1.5; // 公平（比車資）時，最久時間可比最佳者多到幾倍…
+export const FAIR_TIME_SLACK_S = 20 * 60; // …再加多少秒
 
 const EDGE_BOARD = 0;
 const EDGE_RIDE = 1;
@@ -71,29 +73,34 @@ export function buildRailGraph(data) {
     if (a < S && b < S) adj[a].push([b, sec, EDGE_TRANSFER]);
   }
 
-  return { stations, lines, S, adj, onboardInfo, systems: data.systems ?? {}, source: data.source };
+  // 車資：每個系統一個上三角矩陣
+  const fares = {};
+  for (const [system, { st, m }] of Object.entries(data.fares ?? {})) {
+    fares[system] = { pos: new Map(st.map((g, k) => [g, k])), n: st.length, m };
+  }
+
+  return { stations, lines, S, adj, onboardInfo, fares, systems: data.systems ?? {}, source: data.source };
+}
+
+/** 同一系統兩站間的全票票價；沒有資料回傳 null */
+export function fareBetween(graph, a, b) {
+  if (a === b) return 0;
+  const sys = graph.stations[a]?.system;
+  if (!sys || sys !== graph.stations[b]?.system) return null;
+  const f = graph.fares[sys];
+  if (!f) return null;
+  let i = f.pos.get(a);
+  let j = f.pos.get(b);
+  if (i == null || j == null) return null;
+  if (i > j) [i, j] = [j, i];
+  const v = f.m[i * f.n - (i * (i + 1)) / 2 + (j - i - 1)];
+  return v > 0 ? v : null;
 }
 
 /** 車站顯示名稱：「中壢」→「中壢站」，高鐵加前綴 */
 export function stationLabel(s) {
   const base = s.name.endsWith('站') ? s.name : `${s.name}站`;
   return s.system === 'THSR' ? `高鐵${base}` : base;
-}
-
-/**
- * 以所有參與者的軌道時間評分每個車站，依公平／效率挑出前 n 個（彼此至少相隔 HUB_MIN_GAP_M）
- * @returns {Array<{name,lat,lng,system,label,maxS,sumS}>}
- */
-export function bestStations(graph, participants, { mode = 'fair', n = HUB_COUNT } = {}) {
-  const { durations } = railMatrix(graph, participants, graph.stations);
-  const scored = scoreCandidates({ durations }, graph.stations);
-  const out = [];
-  for (const s of rankCandidates(scored, mode, scored.length)) {
-    if (out.some((h) => haversineM(h, s) < HUB_MIN_GAP_M)) continue;
-    out.push({ name: s.name, lat: s.lat, lng: s.lng, system: s.system, label: stationLabel(s), maxS: s.maxS, sumS: s.sumS });
-    if (out.length >= n) break;
-  }
-  return out;
 }
 
 /** 某點附近可步行的車站：半徑內全部；半徑內沒有則取最近的幾站 */
@@ -160,6 +167,42 @@ function dijkstra(graph, sources) {
   return { dist, prev, prevKind };
 }
 
+/** 從最短路徑樹追出到某車站的節點序列 [node, 進入該節點的邊種類] */
+function chainTo(tree, node) {
+  const chain = [];
+  for (let n = node; n !== -1; n = tree.prev[n]) chain.push([n, tree.prevKind[n]]);
+  return chain.reverse();
+}
+
+/** 沿路線的乘車段：[{system, from, to}]（同一系統連續搭乘合併成一段） */
+function rideSegments(graph, chain) {
+  const segs = [];
+  let board = -1;
+  for (const [node, kind] of chain) {
+    if (kind === EDGE_BOARD) board = graph.onboardInfo[node - graph.S].station;
+    else if (kind === EDGE_ALIGHT && board >= 0) {
+      const to = node;
+      const system = graph.stations[board].system;
+      const last = segs[segs.length - 1];
+      if (last && last.system === system) last.to = to;
+      else segs.push({ system, from: board, to });
+      board = -1;
+    }
+  }
+  return segs;
+}
+
+/** 車資：各段相加；有任何一段查不到就回傳 null */
+function chainFare(graph, chain) {
+  let sum = 0;
+  for (const seg of rideSegments(graph, chain)) {
+    const f = fareBetween(graph, seg.from, seg.to);
+    if (f == null) return null;
+    sum += f;
+  }
+  return sum;
+}
+
 function fromOrigin(graph, origin) {
   const access = nearbyStations(graph, origin, ACCESS_RADIUS_M);
   return dijkstra(graph, access.map(({ i }) => ({ node: i, cost: walkSec(origin, graph.stations[i]) })));
@@ -177,14 +220,21 @@ function bestArrival(graph, tree, origin, dest) {
 
 /**
  * 交通時間矩陣（介面與 OSRM fetchTable 相同）
- * @returns {{durations:number[][], distances:null[][]}} [參與者][候選點]，秒
+ * @returns {{durations:number[][], fares:(number|null)[][], distances:null[][]}} [參與者][候選點]，秒／元
  */
 export function railMatrix(graph, participants, candidates) {
+  const fares = [];
   const durations = participants.map((p) => {
     const tree = fromOrigin(graph, p);
-    return candidates.map((c) => Math.round(bestArrival(graph, tree, p, c).sec));
+    const row = [];
+    fares.push(row);
+    return candidates.map((c) => {
+      const best = bestArrival(graph, tree, p, c);
+      row.push(best.egress < 0 ? 0 : chainFare(graph, chainTo(tree, best.egress)));
+      return Math.round(best.sec);
+    });
   });
-  return { durations, distances: participants.map(() => candidates.map(() => null)) };
+  return { durations, fares, distances: participants.map(() => candidates.map(() => null)) };
 }
 
 /**
@@ -196,13 +246,11 @@ export function railRoute(graph, origin, dest) {
   const best = bestArrival(graph, tree, origin, dest);
   const pt = (s) => [graph.stations[s].lat, graph.stations[s].lng];
   if (best.egress < 0) {
-    return { sec: Math.round(best.sec), legs: [{ kind: 'walk', coords: [[origin.lat, origin.lng], [dest.lat, dest.lng]], sec: Math.round(best.sec) }] };
+    return { sec: Math.round(best.sec), fare: 0, legs: [{ kind: 'walk', coords: [[origin.lat, origin.lng], [dest.lat, dest.lng]], sec: Math.round(best.sec) }] };
   }
 
   // 從下車站往回追到起點
-  const chain = []; // [node, kindIntoNode]
-  for (let n = best.egress; n !== -1; n = tree.prev[n]) chain.push([n, tree.prevKind[n]]);
-  chain.reverse();
+  const chain = chainTo(tree, best.egress);
 
   const legs = [];
   const first = chain[0][0];
@@ -229,7 +277,7 @@ export function railRoute(graph, origin, dest) {
     }
   }
   legs.push({ kind: 'walk', coords: [pt(best.egress), [dest.lat, dest.lng]], sec: Math.round(walkSec(graph.stations[best.egress], dest)) });
-  return { sec: Math.round(best.sec), legs };
+  return { sec: Math.round(best.sec), fare: chainFare(graph, chain), legs };
 }
 
 /** 路線文字摘要，例如「步行 6 分 → 台鐵 中壢→桃園 → 步行 3 分」 */
@@ -239,4 +287,53 @@ export function describeRoute(route) {
     .filter((l) => l.kind === 'ride' || l.sec >= 60)
     .map((l) => (l.kind === 'walk' ? `步行 ${m(l.sec)}` : `${l.line} ${l.from}→${l.to}`))
     .join(' → ');
+}
+
+const fareKey = (v) => (v == null ? Infinity : v);
+
+/**
+ * 軌道模式的集合點：只推薦車站
+ * - 公平：比「最貴的那個人的車資」，同分比車資總和，再比最久時間
+ * - 效率：比總時間，同分比最久時間
+ * 彼此相隔不到 STATION_MIN_GAP_M 的車站只留名次最好的一個
+ * @returns {{centroid, radiusM:null, profile:'rail', mode, approx:false, usedOrigins:false, warnings:string[], scored:Array, top:Array}}
+ */
+export function railMeetup(graph, participants, { mode = 'fair', n = TOP_N } = {}) {
+  if (participants.length < 2) throw new Error('至少需要 2 位參與者');
+  const { durations, fares } = railMatrix(graph, participants, graph.stations);
+  const scored = graph.stations.map((s, j) => {
+    const times = durations.map((row) => row[j]);
+    const fs = fares.map((row) => row[j]);
+    const known = fs.every((f) => f != null);
+    return {
+      name: stationLabel(s),
+      type: 'station',
+      lat: s.lat,
+      lng: s.lng,
+      osmId: null,
+      index: j,
+      times,
+      distances: times.map(() => null),
+      fares: fs,
+      maxS: Math.max(...times),
+      sumS: times.reduce((a, b) => a + b, 0),
+      maxFare: known ? Math.max(...fs) : null,
+      sumFare: known ? fs.reduce((a, b) => a + b, 0) : null,
+    };
+  });
+  const cmp = mode === 'efficient'
+    ? (a, b) => a.sumS - b.sumS || a.maxS - b.maxS
+    : (a, b) => fareKey(a.maxFare) - fareKey(b.maxFare) || fareKey(a.sumFare) - fareKey(b.sumFare) || a.maxS - b.maxS || a.sumS - b.sumS;
+  // 公平（比車資）只在時間合理的車站裡比：最久時間不超過「最佳最久時間 × 1.5 + 20 分」，
+  // 避免遠方只能走路到（免車資卻要走好幾小時）的車站勝出
+  const bestMax = Math.min(...scored.map((s) => s.maxS));
+  const pool = mode === 'efficient' ? scored : scored.filter((s) => s.maxS <= bestMax * FAIR_TIME_FACTOR + FAIR_TIME_SLACK_S);
+  const top = [];
+  for (const s of pool.sort((a, b) => cmp(a, b) || a.index - b.index)) {
+    if (top.some((t) => haversineM(t, s) < STATION_MIN_GAP_M)) continue;
+    top.push(s);
+    if (top.length >= n) break;
+  }
+  const warnings = mode === 'fair' && top.some((t) => t.maxFare == null) ? ['部分車資查不到，以時間排序'] : [];
+  return { centroid: centroid(participants), radiusM: null, profile: 'rail', mode, approx: false, usedOrigins: false, warnings, scored: top, top };
 }

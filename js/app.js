@@ -4,7 +4,7 @@ import { searchPlace, reversePlace } from './geocode.js';
 import { computeMidpoint, rankCandidates, CATEGORIES } from './midpoint.js';
 import { fetchPois, TYPE_LABELS, setPoiCache } from './poi.js';
 import { fetchTable, fetchRoute } from './routing.js';
-import { buildRailGraph, railMatrix, railRoute, describeRoute, bestStations } from './rail.js';
+import { buildRailGraph, railMatrix, railRoute, describeRoute, railMeetup } from './rail.js';
 import { isConfigured } from './firebase.js';
 import { watchAuth, signInWithGoogle, signOutUser } from './auth.js';
 import { ensureUserProfile, saveMeetup, listMeetups, deleteMeetup, firestorePoiCache } from './db.js';
@@ -71,6 +71,7 @@ const els = {
   setup: $('setup'),
   calcMsg: $('calc-msg'),
   resultNote: $('result-note'),
+  railHint: $('rail-hint'),
   status: $('status'),
   toast: $('toast'),
   meetupName: $('meetup-name'),
@@ -204,17 +205,21 @@ async function onFind() {
   render();
   setStatus('');
   try {
-    const result = await computeMidpoint(
-      participants,
-      { profile: state.profile, mode: state.mode, categories: state.categories },
-      {
-        fetchPois,
-        fetchTable: tableFor,
-        // 軌道模式：地點只在最適合的車站附近找
-        findHubs: state.profile === 'rail' ? async (ps, mode) => bestStations(await getRailGraph(), ps, { mode }) : undefined,
-        onProgress: (msg) => { if (token === resultToken) els.calcMsg.textContent = msg; },
-      },
-    );
+    const onProgress = (msg) => { if (token === resultToken) els.calcMsg.textContent = msg; };
+    let result;
+    if (state.profile === 'rail') {
+      // 軌道：只推薦車站，在瀏覽器內算每個車站的時間與車資
+      onProgress('計算每個車站的時間與車資…');
+      const graph = await getRailGraph();
+      await new Promise((r) => setTimeout(r, 30)); // 讓動畫先畫出來
+      result = railMeetup(graph, participants, { mode: state.mode });
+    } else {
+      result = await computeMidpoint(
+        participants,
+        { profile: state.profile, mode: state.mode, categories: state.categories },
+        { fetchPois, fetchTable: tableFor, onProgress },
+      );
+    }
     if (token !== resultToken) return;
     if (!result.top.length) throw new Error('找不到所有人都到得了的地點');
     state.result = { ...result, chosen: 0, computedAt: new Date().toISOString() };
@@ -266,7 +271,11 @@ export function formatDuration(sec) {
   return min < 60 ? `${min} 分` : `${Math.floor(min / 60)} 時 ${min % 60} 分`;
 }
 
-const WALK_MPS = 4.5 / 3.6;
+/** 車資：0 元（步行即可到）顯示「免車資」，查不到顯示「車資 —」 */
+function formatFare(v) {
+  if (v == null) return '車資 —';
+  return v === 0 ? '免車資' : `$${v}`;
+}
 
 function formatDistance(m) {
   if (m == null) return '';
@@ -281,7 +290,7 @@ function showResult({ refit = true } = {}) {
   els.resultApprox.hidden = !r.approx;
   els.resultNote.hidden = r.profile !== 'rail';
   els.resultNote.textContent = r.profile === 'rail'
-    ? '軌道時間為簡化估算：步行＋平均候車＋站間行駛＋轉乘，未依實際班次，也不含公車接駁。滑過名字可看路線。資料來源：交通部 TDX 運輸資料流通服務。'
+    ? `軌道只推薦車站；${r.mode === 'efficient' ? '效率依總時間排序' : '公平依「車資最高的人」由低到高排序'}。時間為簡化估算（步行＋平均候車＋站間行駛＋轉乘，未依實際班次、不含公車）。車資為全票：台鐵區間車、高鐵標準車廂、捷運單程票，跨系統分段相加、不含轉乘優惠。滑過名字可看路線。資料來源：交通部 TDX 運輸資料流通服務。`
     : '';
 
   // 地點名稱與地址（地址由下方前 3 名的反查補上）
@@ -304,15 +313,13 @@ function showResult({ refit = true } = {}) {
     const area = document.createElement('span');
     area.className = 'rk-area';
     const typeLabel = TYPE_LABELS[cand.type] ?? '';
-    // 軌道模式：顯示離哪個車站多近；其他模式顯示行政區
-    const stationNote = cand.nearStation && cand.walkM > 0
-      ? `${typeLabel}・${cand.nearStation}步行 ${formatDuration(cand.walkM / WALK_MPS)}`
-      : '';
-    area.textContent = stationNote || (cand.address ? `${typeLabel} ${cand.address}`.trim() : typeLabel);
+    area.textContent = cand.address ? `${typeLabel} ${cand.address}`.trim() : typeLabel;
     text.append(strong, area);
     const badge = document.createElement('small');
     badge.className = 'rk-badge';
-    badge.textContent = r.mode === 'efficient' ? `合計 ${formatDuration(cand.sumS)}` : `最久 ${formatDuration(cand.maxS)}`;
+    badge.textContent = r.mode === 'efficient'
+      ? `合計 ${formatDuration(cand.sumS)}`
+      : (r.profile === 'rail' && cand.maxFare != null ? `最高 ${formatFare(cand.maxFare)}` : `最久 ${formatDuration(cand.maxS)}`);
     btn.append(rk, text, badge);
     btn.addEventListener('click', () => chooseCandidate(i));
     // 箭頭：在 Google 地圖搜尋這家店（店名＋行政區）
@@ -329,7 +336,7 @@ function showResult({ refit = true } = {}) {
       reversePlace(cand.lat, cand.lng).then((pl) => {
         if (!pl?.area) return;
         cand.address = pl.area;
-        if (!stationNote) area.textContent = `${typeLabel} ${pl.area}`.trim();
+        area.textContent = `${typeLabel} ${pl.area}`.trim();
         gmap.href = googleMapsUrl(cand);
         if (state.result === r && r.top[r.chosen] === cand) setPlace(cand.name, cand.address);
       }).catch(() => {});
@@ -360,6 +367,15 @@ function showResult({ refit = true } = {}) {
     const val = document.createElement('span');
     val.className = 'tb-val' + (t === c.maxS ? ' max' : '');
     val.textContent = formatDuration(t);
+    // 軌道：時間下方顯示車資
+    const fare = c.fares?.[i];
+    if (c.fares) {
+      const small = document.createElement('small');
+      small.className = 'tb-fare' + (r.mode !== 'efficient' && fare != null && fare === c.maxFare ? ' max' : '');
+      small.textContent = formatFare(fare);
+      val.append(small);
+      row.setAttribute('aria-label', `${p.label} ${formatDuration(t)}，車資 ${formatFare(fare)}，在地圖上突顯路線`);
+    }
     row.append(name, track, val);
     row.addEventListener('click', () => setFocus(p.id));
     return row;
@@ -781,6 +797,11 @@ function renderOptions() {
   for (const b of optEls.profile.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === state.profile));
   for (const b of optEls.mode.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === state.mode));
   for (const b of optEls.category.querySelectorAll('button')) b.setAttribute('aria-pressed', String(state.categories.includes(b.dataset.v)));
+  // 軌道模式只推薦車站，「公平」改比車資
+  const rail = state.profile === 'rail';
+  optEls.category.closest('.opt-row').hidden = rail;
+  els.railHint.hidden = !rail;
+  optEls.mode.querySelector('[data-v="fair"]').title = rail ? '讓車資最高的那個人花最少' : '讓花最久的那個人時間最短';
 }
 
 /** 已經有結果（或正在算）時，設定改變就重新計算 */
@@ -804,7 +825,7 @@ function setMode(v) {
   setDirty(true);
   renderOptions();
   const r = state.result;
-  if (r?.scored?.length && !state.busy) {
+  if (r?.profile !== 'rail' && r?.scored?.length && !state.busy) {
     // 不用連網：用已算好的全部候選點分數重新排序
     r.mode = v;
     r.top = rankCandidates(r.scored, v);

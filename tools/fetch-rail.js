@@ -8,8 +8,11 @@
 //   - 路線（line）：同一路線上相鄰（或可直達）車站之間的乘車秒數
 //   - 候車：台鐵／高鐵依各站每日發車數估算平均班距；捷運依 Frequency 的班距；候車 = 班距 / 2
 //   - 轉乘：距離 400 公尺內的不同車站之間以步行連接
+//   - 車資：各系統起訖站全票（台鐵取區間車、高鐵取標準車廂對號座、捷運／輕軌取單程票），存成上三角矩陣
 // 資料來源：交通部 TDX 運輸資料流通服務（政府資料開放授權條款－第 1 版）
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { Readable } from 'node:stream';
+import { createGunzip } from 'node:zlib';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -92,6 +95,115 @@ async function tdx(token, path, { optional = false } = {}) {
   }
   if (optional) { console.warn(`  ⚠ ${path} 一直被限流，略過`); return null; }
   fail(`${path} 一直被限流，請稍後再執行`);
+}
+
+/**
+ * 大型回應（台鐵 ODFare 解壓後數百 MB，無法一次 JSON.parse）：串流讀取，用正規式逐筆取出起訖站與票價
+ * TDX 有時回傳 gzip 卻沒有 Content-Encoding 標頭，所以自己判斷魔術位元組
+ */
+async function tdxStreamOD(token, path, onRecord) {
+  const url = `${API}${path}?%24format=JSON`;
+  for (let attempt = 0; attempt < 7; attempt++) {
+    const wait = lastRequestAt + REQUEST_GAP_MS - Date.now();
+    if (wait > 0) await sleep(wait);
+    lastRequestAt = Date.now();
+    const res = await fetch(url, { headers: { authorization: `Bearer ${token}`, 'Accept-Encoding': 'gzip' } });
+    if (res.status === 429) { await sleep(Math.min(60000, 5000 * 2 ** attempt)); continue; }
+    if (!res.ok) { console.warn(`  ⚠ ${path} → HTTP ${res.status}，略過`); return false; }
+    const raw = Readable.fromWeb(res.body);
+    const first = await new Promise((resolve, reject) => { raw.once('readable', () => resolve(raw.read())); raw.once('error', reject); });
+    raw.unshift(first);
+    const text = first && first[0] === 0x1f && first[1] === 0x8b ? raw.pipe(createGunzip()) : raw;
+    text.setEncoding('utf8');
+    const re = /"OriginStationID":"([^"]+)".*?"DestinationStationID":"([^"]+)"(?:.*?"TrainType":(\d+))?.*?"Fares":\[(.*?)\]/g;
+    let buf = '';
+    for await (const chunk of text) {
+      buf += chunk;
+      let m;
+      let last = 0;
+      re.lastIndex = 0;
+      while ((m = re.exec(buf))) { onRecord(m[1], m[2], m[3] == null ? null : Number(m[3]), m[4]); last = re.lastIndex; }
+      buf = buf.slice(last);
+    }
+    return true;
+  }
+  console.warn(`  ⚠ ${path} 一直被限流，略過`);
+  return false;
+}
+
+/** 從 Fares 陣列文字取出符合條件的票價 */
+function priceOf(faresText, { ticket = 1, fareClass = 1, cabin } = {}) {
+  const re = /\{([^{}]*)\}/g;
+  let m;
+  while ((m = re.exec(faresText))) {
+    const f = m[1];
+    const num = (k) => { const x = f.match(new RegExp(`"${k}":(\\d+)`)); return x ? Number(x[1]) : null; };
+    if (num('TicketType') !== ticket || num('FareClass') !== fareClass) continue;
+    if (cabin != null && num('CabinClass') != null && num('CabinClass') !== cabin) continue;
+    return num('Price');
+  }
+  return null;
+}
+
+// 車資：fares[system] = Map(`a,b`（a<b，全域車站索引）-> 票價)
+const fares = {};
+function setFare(system, a, b, price, prefer = true) {
+  if (a < 0 || b < 0 || a === b || !(price > 0)) return;
+  const k = a < b ? `${a},${b}` : `${b},${a}`;
+  fares[system] ??= new Map();
+  const old = fares[system].get(k);
+  if (old == null || (prefer && price < old)) fares[system].set(k, price);
+}
+
+async function fetchFares(token) {
+  console.log('▶ 高鐵車資');
+  for (const r of (await tdx(token, '/v2/Rail/THSR/ODFare', { optional: true })) ?? []) {
+    const p = (r.Fares ?? []).find((f) => f.TicketType === 1 && f.FareClass === 1 && f.CabinClass === 1);
+    if (p) setFare('THSR', idxOf('THSR', r.OriginStationID), idxOf('THSR', r.DestinationStationID), p.Price);
+  }
+
+  console.log('▶ 台鐵車資（資料很大，串流讀取約需 1–3 分鐘）');
+  // 先記區間車（TrainType 6）；沒有區間車的起訖站再取各車種最低價
+  const local = new Map();
+  const other = new Map();
+  let n = 0;
+  await tdxStreamOD(token, '/v3/Rail/TRA/ODFare', (o, d, type, faresText) => {
+    const a = idxOf('TRA', o);
+    const b = idxOf('TRA', d);
+    if (a < 0 || b < 0 || a === b) return;
+    const price = priceOf(faresText, { ticket: 1, fareClass: 1 });
+    if (!(price > 0)) return;
+    const k = a < b ? `${a},${b}` : `${b},${a}`;
+    const target = type === 6 ? local : other;
+    if (!target.has(k) || price < target.get(k)) target.set(k, price);
+    if (++n % 200000 === 0) process.stdout.write(`  已讀 ${n} 筆
+`);
+  });
+  for (const [k, p] of other) if (!local.has(k)) local.set(k, p);
+  fares.TRA = local;
+
+  for (const [op, opName] of Object.entries(METRO)) {
+    console.log(`▶ ${opName}車資`);
+    for (const r of (await tdx(token, `/v2/Rail/Metro/ODFare/${op}`, { optional: true })) ?? []) {
+      const p = (r.Fares ?? []).find((f) => f.TicketType === 1 && f.FareClass === 1);
+      if (p) setFare(op, idxOf(op, r.OriginStationID), idxOf(op, r.DestinationStationID), p.Price);
+    }
+  }
+}
+
+/** 每個系統：該系統車站的全域索引 st，與上三角矩陣 m（i<j，依 st 順序；0 表示沒有資料） */
+function packFares() {
+  const out = {};
+  for (const [system, map] of Object.entries(fares)) {
+    if (!map.size) continue;
+    const st = stations.map((s, i) => (s.system === system ? i : -1)).filter((i) => i >= 0);
+    const m = [];
+    for (let i = 0; i < st.length; i++) for (let j = i + 1; j < st.length; j++) m.push(map.get(`${st[i]},${st[j]}`) ?? 0);
+    const filled = m.filter(Boolean).length;
+    console.log(`  ${system}：${st.length} 站，${filled}/${m.length} 組起訖站有票價`);
+    out[system] = { st, m };
+  }
+  return out;
 }
 
 // ---------- 工具 ----------
@@ -251,6 +363,8 @@ async function main() {
     }
   }
 
+  await fetchFares(token);
+
   // 轉乘步行（不同車站、400 公尺內）
   console.log('▶ 計算轉乘步行連結');
   const transfers = [];
@@ -282,6 +396,8 @@ async function main() {
         edges: [...l.edges].flatMap(([k, secs]) => [...k.split(',').map(Number), Math.round(l.agg === 'min' ? Math.min(...secs) : median(secs))]),
       })),
     transfers,
+    fareNote: '全票：台鐵區間車、高鐵標準車廂對號座、捷運／輕軌單程票；跨系統分段相加，不含轉乘優惠',
+    fares: packFares(),
   };
   mkdirSync(dirname(OUT), { recursive: true });
   writeFileSync(OUT, JSON.stringify(out));
