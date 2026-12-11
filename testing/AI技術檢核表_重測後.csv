@@ -1,0 +1,24 @@
+﻿編號,規格與基礎標準,學生案例,技術檢核項目,檢核方式,檢核結果,證據,待辦,重測紀錄
+T001,規格 F1–F12；A1、A2,S002–S028,規格書 12 項功能在畫面與程式中都有對應按鈕與處理流程,規格書與 index.html、js/app.js 唯讀比對,靜態符合,2026-12-11 比對：登入、標點、搜尋、地址、找中間點、結果、路線突顯、儲存、交通／排序／類型切換、Google 地圖箭頭皆有實作,已由學生實測 S002–S032（S025 待重測）,
+T002,規格第 15 節；A3,—,「複製分享連結」為停用狀態，規格已列為 V2，不屬必要功能,程式檢閱,靜態符合,index.html btn-share 設為 disabled，title「分享連結即將推出」,展示時口頭說明為 V2,
+T003,規格第 5 節；F5、F6、F10,S013、S016,中間點演算法：幾何中心、候選點篩選、公平／效率排序與同分規則,單元測試 npm test（node --test）,實測通過,2026-12-11 執行：midpoint 24 項全部通過（總計 38 項、0 失敗）,,
+T004,規格第 6 節；F9 軌道,S019、S020,軌道模式：只推薦車站、相距 ≥ 800 公尺、公平依車資、效率依時間、台鐵 50 公里規則,單元測試 npm test,實測通過,2026-12-11 執行：rail 14 項全部通過,,
+T005,規格第 8 節；C1–C5,S022–S025、S028,儲存欄位與規格一致（name、profile、mode、category、participants、result、時間戳），只存前 3 名,程式檢閱 js/db.js、js/app.js onSave／serializeResult,實測通過,12/11 AI 於 Chrome 實測：新增（S022）、查詢（S023）、修改（S024）、刪除（S028）皆正常,,2026-12-11 15:00 重測通過
+T006,規格第 8 節；C1、C5,S022、S023,Firestore 實際文件內容與畫面一致（參與者數、名稱、結果）,學生於 Firebase 主控台唯讀查看 users/{uid}/meetups,實測通過,12/11 儲存後以網站 SDK 讀回：名稱、2 位參與者與地址、開車・公平、前 3 名（昌鴻美食館等）與畫面一致；users/{uid} 含 createdAt、displayName、email、photoURL,,初測：資料庫不存在（REST 404「The database (default) does not exist」）；學生建立資料庫後重測通過
+T007,規格第 9 節；C6,S030、S031,firestore.rules：users 與 meetups 只限本人讀寫、participants ≤ 10、其他路徑拒絕,規則檔唯讀審閱,實測通過,主控台規則為 12/11 下午 2:58 發布版本；REST 讀取：本人 users 200、本人 meetups 200、他人 users／meetups 403、未登入 403,,初測：建立資料庫後已發布規則仍是預設「全部拒絕」，本人讀取也 403；學生貼上 firestore.rules 發布後重測通過
+T008,規格第 9 節；C6,S031,未登入時不顯示地圖與規劃畫面,程式檢閱 auth 流程,實測通過,學生 S031 通過；未登入以 REST 讀取本人資料回應 403,,
+T009,規格第 11 節；D1,S006、S011、S018,空白或不完整輸入：空白搜尋不送出、少於 2 人不能計算、類型不能全不選,程式檢閱 onSearch、render、toggleCategory,靜態符合,空白搜尋直接返回、不顯示文字提示；其餘兩項有提示,待確認：空白搜尋是否需要加文字提示（規格未要求）,
+T010,規格第 11 節；D2,S005、S012,錯誤輸入：查無地點、超過 10 人有提示,程式檢閱,靜態符合,「找不到這個地點…」、「最多 10 位參與者」,以學生案例實測,
+T011,規格第 11 節；D3,S022,操作失敗時不顯示成功：儲存失敗顯示「儲存失敗」；計算中修改參與者時舊結果作廢,程式檢閱 onSave catch、onFind 版本比對,靜態符合,catch 分支顯示「儲存失敗：…」且不呼叫 setDirty(false)；計算中變更顯示「參與者已變更…」,發現：資料庫無法連線時，儲存可能停在「儲存中…」不顯示失敗；建議加 15 秒逾時（尚未修改）,
+T012,規格第 11 節；外部服務失敗備援,—,OSRM 失敗改直線估算並標「概略」；Overpass 失敗改用備援,單元測試 npm test,實測通過,2026-12-11：computeMidpoint 的 OSRM／Overpass 失敗案例通過,,
+T013,規格第 7 節；Nominatim 規範,S004,只在按「搜尋」時查詢、每秒最多 1 次、結果快取,程式檢閱 js/geocode.js,靜態符合,1.1 秒排隊節流；localStorage 快取 mm:geo2:；表單 submit 才查,,
+T014,規格第 7、9 節；TDX 金鑰,—,前端不呼叫 TDX、不含 Client Secret；.env 不進版本庫,程式檢閱與 .gitignore,靜態符合,js/ 中 TDX 只出現在來源說明文字；.gitignore 含 .env、.env.*,,
+T015,規格第 7 節；授權標示,S019、S029,地圖顯示「Powered by Esri」與 © OpenStreetMap 貢獻者；軌道結果標示 TDX 來源,程式檢閱 js/map.js、js/app.js,靜態符合,map.js attribution；app.js 軌道結果說明,,
+T016,規格第 13 節；E2,S001,GitHub Pages 展示網址可開啟且為最新版本,HTTP 讀取線上網址,實測通過,2026-12-11：mochirice531.github.io/midmeet 回應 200；線上 js/map.js 含 TAIWAN_BOUNDS（最新提交 d13f2d8 的內容）,,
+T017,E4 版本備份,—,程式已提交並推送到 GitHub，作為穩定版本,git status、git log,實測通過,2026-12-11：main 與 origin/main 同為 d13f2d8；只有 .impeccable/ 未追蹤（非程式）,可再建立標籤 v1.0 標記展示版本,
+T018,規格第 9 節；Spark 方案,—,未使用 Cloud Functions 與 Google Maps Platform,程式檢閱；學生於主控台確認方案,實測通過,Firebase 主控台顯示「Spark 方案」；專案無 functions 資料夾,,
+T019,規格第 10 節；B4,S026,手機版版面（640 px 以下地圖在上、面板在下）,程式檢閱 css/style.css,靜態符合,style.css @media (max-width: 640px),學生 S026 手機實測通過,
+T020,規格第 10 節；B3,S002、S017、S030,頁面切換：首頁 ↔ 主畫面、設定 ↔ 結果、我的聚會對話框,程式檢閱,靜態符合,landing／app 依登入狀態切換；summary 摘要列展開設定；dialog 開關,,
+T021,驗收條件 A6；E3,S013,4 位參與者 5 秒內出結果,學生操作計時,實測通過,學生 S013 回報通過（含 5 秒內出結果）,,
+T022,E1 同學自行完成,S032,新使用者 3 分鐘內完成登入到儲存,同學操作計時,實測通過,學生 S032 回報通過（同學 3 分鐘內自行完成）,,
+T023,規格第 13.2 節；C1–C5、E3,S022–S028,Firebase 專案已建立 Cloud Firestore (default) 資料庫,REST 讀取＋主控台唯讀查看,實測通過,12/11 主控台「資料」頁顯示 (default) 資料庫；REST 讀取本人資料 200,,初測：主控台只有「建立資料庫」按鈕，登入時出現「無法寫入使用者資料」；學生於主控台建立後重測通過
